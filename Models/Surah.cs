@@ -41,6 +41,16 @@ public class Surah
     /// </summary>
     public int Order { get; set; }
 
+    /// <summary>
+    /// Teks yang dipakai fitur "ketik untuk mencari" pada ComboBox Surah
+    /// di toolbar (IsTextSearchEnabled).
+    ///
+    /// CATATAN: ComboBox toolbar memakai ItemTemplate (bukan
+    /// DisplayMemberPath), sehingga pencarian ketik memakai ToString().
+    /// Dikembalikan LatinName agar mengetik "Al-B" menemukan "Al-Baqarah".
+    /// </summary>
+    public override string ToString() => LatinName;
+
     public string DisplayJudul
     {
         get

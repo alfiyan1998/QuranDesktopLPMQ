@@ -43,7 +43,7 @@ public sealed partial class JuzView : Page
         try
         {
             LoadingRing.IsActive = true;
-            LoadingText.Text = "Memuat daftar Juz...";
+            
 
             IReadOnlyList<JuzInfo> juzList =
                 await _juzRepository.GetAllJuzInfoAsync();  
@@ -52,16 +52,14 @@ public sealed partial class JuzView : Page
 
             JuzGrid.ItemsSource = _allJuz;
 
-            LoadingText.Text =
-                $"{juzList.Count} Juz tersedia.";
+            
 
             Debug.WriteLine(
                 $"[JUZ] Jumlah Juz : {juzList.Count}");
         }
         catch (Exception ex)
         {
-            LoadingText.Text =
-                "Gagal memuat data Juz.";
+            
 
             Debug.WriteLine(
                 $"[JUZ ERROR] {ex}");

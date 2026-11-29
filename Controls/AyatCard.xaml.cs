@@ -1483,7 +1483,7 @@ public sealed partial class AyatCard : UserControl
             Content = new TextBlock
             {
                 Text =
-                    "Tersalin. Saat menempel di Word / PowerPoint, " +
+                    "Tersalin. Saat menempel di Microsoft Word / Microsoft PowerPoint, " +
                     "klik ikon (Ctrl) lalu pilih " +
                     "\"Keep Source Formatting\" agar font ikut.",
                 TextWrapping = TextWrapping.Wrap,

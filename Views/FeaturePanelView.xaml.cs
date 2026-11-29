@@ -56,6 +56,8 @@ public sealed partial class FeaturePanelView : UserControl
         this.InitializeComponent();
 
         DataContextChanged += FeaturePanelView_DataContextChanged;
+        // REVISI: samakan status kunci slider dengan preset awal (Standar -> terkunci)
+        UpdateSizeSliderLock();
     }
 
     /// <summary>
@@ -164,19 +166,50 @@ public sealed partial class FeaturePanelView : UserControl
     //edit selesai: menambahkan timer untuk menutup tip otomatis
 
     private void PresetComboBox_SelectionChanged(
-        object sender,
-        SelectionChangedEventArgs e)
+    object sender,
+    SelectionChangedEventArgs e)
     {
         if (PresetComboBox.SelectedItem is not ComboBoxItem item)
             return;
+
+        // REVISI: kunci / buka slider sesuai preset yang dipilih.
+        UpdateSizeSliderLock();
 
         if (DataContext is not MainViewModel vm)
             return;
 
         if (item.Content is string preset)
         {
+            // Standar/Nyaman -> ukuran diisi otomatis.
+            // Manual         -> tidak mengubah ukuran (lihat MainViewModel).
             vm.ApplyDisplayPreset(preset);
         }
+    }
+
+    /// <summary>
+    /// Menampilkan / menyembunyikan pengaturan ukuran teks sesuai preset.
+    ///
+    /// Standar : bagian ukuran teks DISEMBUNYIKAN (ukuran otomatis 42/18/22).
+    /// Manual  : bagian ukuran teks MUNCUL, user bisa mengatur sendiri.
+    ///
+    /// REVISI: dulu slider hanya dikunci (abu-abu). Sekarang disembunyikan
+    /// agar tampilan lebih sederhana dan user tidak bingung.
+    /// Nama method tetap "UpdateSizeSliderLock" supaya pemanggilnya
+    /// (constructor dan PresetComboBox_SelectionChanged) tidak perlu diubah.
+    /// </summary>
+    private void UpdateSizeSliderLock()
+    {
+        // SelectionChanged bisa terpanggil saat XAML belum selesai dimuat.
+        if (SizeSettingsPanel is null || PresetComboBox is null)
+            return;
+
+        bool isManual =
+            PresetComboBox.SelectedItem is ComboBoxItem { Content: "Manual" };
+
+        // Collapsed = tidak tampil dan tidak memakai ruang,
+        // sehingga bagian di bawahnya otomatis naik.
+        SizeSettingsPanel.Visibility =
+            isManual ? Visibility.Visible : Visibility.Collapsed;
     }
 }
 //edit selesai

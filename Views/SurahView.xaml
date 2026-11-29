@@ -24,11 +24,17 @@
 
         <!-- ========================= -->
         <!-- HEADER -->
+        <!--                           -->
+        <!-- REVISI: ukuran & margin disamakan dengan JuzView  -->
+        <!-- (Margin 24,18,24,0 / FontSize 20 / SemiBold)      -->
+        <!-- supaya saat pindah tab Surah <-> Juz, judul dan   -->
+        <!-- kotak cari tidak "melompat".                      -->
+        <!-- Jika JuzView diubah, ubah juga bagian ini.        -->
         <!-- ========================= -->
 
         <Grid
-            Grid.Row="0"
-            Margin="20,18,20,0">
+    Grid.Row="0"
+    Margin="24,18,24,0">
 
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
@@ -36,20 +42,19 @@
             </Grid.ColumnDefinitions>
 
             <TextBlock
-                Grid.Column="0"
-                Text="Surah"
-                FontSize="18"
-                FontWeight="Bold"
-                VerticalAlignment="Center"/>
+        Grid.Column="0"
+        Text="Surah"
+        FontSize="20"
+        FontWeight="SemiBold"
+        VerticalAlignment="Center"/>
 
             <TextBox
-                Grid.Column="1"
-                x:Name="TxtCari"
-                Height="38"
-                PlaceholderText="Cari nama surah..."
-                VerticalAlignment="Center"
-                CornerRadius="9"
-                TextChanged="TxtCari_TextChanged"/>
+        Grid.Column="1"
+        x:Name="TxtCari"
+        Height="38"
+        PlaceholderText="Cari nama surah..."
+        VerticalAlignment="Center"
+        TextChanged="TxtCari_TextChanged"/>
 
         </Grid>
 
@@ -109,146 +114,136 @@
 
         <!-- ========================= -->
         <!-- DAFTAR SURAH -->
+        <!--                           -->
+        <!-- REVISI: sebelumnya memakai ItemsControl + Button  -->
+        <!-- (kartu 320x66, margin kanan 12) sehingga susunan  -->
+        <!-- berbeda dengan daftar Juz.                        -->
+        <!--                                                   -->
+        <!-- Sekarang memakai GridView dengan pengaturan yang  -->
+        <!-- SAMA PERSIS dengan JuzView (kartu 300 lebar,      -->
+        <!-- Margin 6, MaximumRowsOrColumns 4) agar tampilan   -->
+        <!-- rata dan konsisten.                               -->
+        <!--                                                   -->
+        <!-- Klik kartu ditangani lewat ItemClick (bukan Click -->
+        <!-- pada Button). Lihat SurahGrid_ItemClick di        -->
+        <!-- SurahView.xaml.cs.                                -->
         <!-- ========================= -->
 
         <ScrollViewer
-            Grid.Row="2"
-            Padding="24,8,24,24"
-            VerticalScrollBarVisibility="Auto"
-            HorizontalScrollBarVisibility="Disabled">
+    Grid.Row="2"
+    Padding="24,8,24,24"
+    VerticalScrollBarVisibility="Auto"
+    HorizontalScrollBarVisibility="Disabled">
 
-            <ItemsControl
-                x:Name="SurahItemsControl"
-                HorizontalAlignment="Center"
-                MaxWidth="1380">
+            <GridView
+        x:Name="SurahGrid"
+        IsItemClickEnabled="True"
+        ItemClick="SurahGrid_ItemClick"
+        SelectionMode="None"
+        HorizontalAlignment="Stretch"
+        HorizontalContentAlignment="Center"
+        BorderThickness="0">
 
-                <ItemsControl.ItemsPanel>
-
+                <GridView.ItemsPanel>
                     <ItemsPanelTemplate>
-
+                        <!-- Maksimal 4 kolom; jika jendela sempit otomatis 3/2 kolom -->
                         <ItemsWrapGrid
-                            Orientation="Horizontal"/>
-
+                    Orientation="Horizontal"
+                    MaximumRowsOrColumns="4"/>
                     </ItemsPanelTemplate>
+                </GridView.ItemsPanel>
 
-                </ItemsControl.ItemsPanel>
-
-
-                <ItemsControl.ItemTemplate>
-
+                <GridView.ItemTemplate>
                     <DataTemplate>
 
-                        <Button
-                            Tag="{Binding}"
-                            Click="SurahCard_Click"
-                            Background="Transparent"
-                            BorderThickness="1"
-                            Padding="0"
-                            Margin="0,0,12,12"
-                            HorizontalContentAlignment="Stretch">
+                        <!-- Ukuran/margin kartu disamakan dengan kartu Juz -->
+                        <Border
+                    Width="300"
+                    Height="66"
+                    Margin="6"
+                    Padding="12,8"
+                    CornerRadius="12"
+                    BorderThickness="1"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    PointerEntered="SurahCard_PointerEntered"
+                    PointerExited="SurahCard_PointerExited">
 
-                            <Border
-                                Width="320"
-                                Height="66"
-                                Padding="12"
-                                CornerRadius="11"
-                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                BorderThickness="1"
-                                PointerEntered="SurahCard_PointerEntered"
-                                PointerExited="SurahCard_PointerExited">
+                            <Grid>
 
-                                <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="42"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
 
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="36"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
+                                <!-- NOMOR SURAH (bingkai emas, sama seperti Juz) -->
+                                <Border
+                            Grid.Column="0"
+                            Width="36"
+                            Height="36"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Center">
 
-
-                                    <!-- ========================= -->
-                                    <!-- NOMOR -->
-                                    <!-- ========================= -->
-
-                                    <Border
-                                        Grid.Column="0"
-                                        Width="30"
-                                        Height="30"
-                                        VerticalAlignment="Top">
-
-                                        <Border.Background>
-                                            <ImageBrush
-                                                ImageSource="/Resources/Images/bingkai-nomor-ayat.png"
-                                                Stretch="Uniform"/>
-                                        </Border.Background>
-
-                                        <TextBlock
-                                            Text="{Binding Id, Converter={StaticResource ArabicNumberConverter}}"
-                                            FontSize="10"
-                                            Foreground="#C9A45C"
-                                            FontWeight="SemiBold"
-                                            HorizontalAlignment="Center"
-                                            VerticalAlignment="Center"/>
-
-                                    </Border>
-
-
-                                    <!-- ========================= -->
-                                    <!-- INFORMASI -->
-                                    <!-- ========================= -->
-
-                                    <StackPanel
-                                        Grid.Column="1"
-                                        Margin="10,0,8,0"
-                                        VerticalAlignment="Center">
-
-                                        <TextBlock
-                                            Text="{Binding DisplayJudul}"
-                                            FontSize="13"
-                                            FontWeight="SemiBold"
-                                            TextWrapping="Wrap"
-                                            MaxLines="2"/>
-
-                                        <TextBlock
-                                            FontSize="11"
-                                            Opacity="0.65">
-
-                                            <Run Text="{Binding TotalAyah}"/>
-                                            <Run Text=" ayat"/>
-                                            <Run Text=" | "/>
-                                            <Run Text="{Binding Category}"/>
-
-                                        </TextBlock>
-
-                                    </StackPanel>
-
-
-                                    <!-- ========================= -->
-                                    <!-- NAMA ARAB -->
-                                    <!-- ========================= -->
+                                    <Border.Background>
+                                        <ImageBrush
+                                    ImageSource="/Resources/Images/bingkai-nomor-ayat.png"
+                                    Stretch="Uniform"/>
+                                    </Border.Background>
 
                                     <TextBlock
-                                        Grid.Column="2"
-                                        Text="{Binding ArabicName}"
-                                        Foreground="{ThemeResource LpmqGreenBrush}"
-                                        FontSize="18"
-                                        VerticalAlignment="Top"
-                                        HorizontalAlignment="Right"
-                                        FlowDirection="RightToLeft"
-                                        FontFamily="/Assets/Fonts/LPMQ IsepMisbah.ttf#LPMQ Isep Misbah"/>
+                                Text="{Binding Id, Converter={StaticResource ArabicNumberConverter}}"
+                                FontSize="11"
+                                FontWeight="SemiBold"
+                                Foreground="#B8903A"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"/>
+                                </Border>
 
-                                </Grid>
+                                <!-- INFORMASI: nama latin + jumlah ayat | kategori -->
+                                <StackPanel
+                            Grid.Column="1"
+                            Margin="8,0,8,0"
+                            VerticalAlignment="Center"
+                            Spacing="2">
 
-                            </Border>
+                                    <TextBlock
+                                Text="{Binding DisplayJudul}"
+                                FontSize="13"
+                                FontWeight="SemiBold"
+                                TextWrapping="Wrap"
+                                MaxLines="2"/>
 
-                        </Button>
+                                    <TextBlock
+                                FontSize="11"
+                                Opacity="0.60">
+                                <Run Text="{Binding TotalAyah}"/>
+                                <Run Text=" ayat"/>
+                                <Run Text=" | "/>
+                                <Run Text="{Binding Category}"/>
+                                    </TextBlock>
+
+                                </StackPanel>
+
+                                <!-- NAMA ARAB -->
+                                <TextBlock
+                            Grid.Column="2"
+                            Text="{Binding ArabicName}"
+                            Foreground="{ThemeResource LpmqGreenBrush}"
+                            FontSize="18"
+                            VerticalAlignment="Center"
+                            HorizontalAlignment="Right"
+                            FlowDirection="RightToLeft"
+                            FontFamily="/Assets/Fonts/LPMQ IsepMisbah.ttf#LPMQ Isep Misbah"/>
+
+                            </Grid>
+
+                        </Border>
 
                     </DataTemplate>
+                </GridView.ItemTemplate>
 
-                </ItemsControl.ItemTemplate>
-
-            </ItemsControl>
+            </GridView>
 
         </ScrollViewer>
 

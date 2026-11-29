@@ -16,12 +16,12 @@ public static class DisplayModeProvider
         {
             new DisplayModeItem(
                 DisplayMode.ComputerFont,
-                "Computer Font",
+                "Isep Misbah (Unicode)",
                 "💻"),
 
             new DisplayModeItem(
                 DisplayMode.HandwrittenManuscript,
-                "Handwritten Manuscript",
+                "Isep Misbah (Handwritten)",
                 "🕌")
         };
     }

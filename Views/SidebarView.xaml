@@ -60,10 +60,10 @@
                         TextTrimming="CharacterEllipsis"
                         Foreground="{ThemeResource NeutralTextPrimaryBrush}"/>
 
-                    <TextBlock
+                    <!--<TextBlock
                         Text="Windows"
                         FontSize="12"
-                        Foreground="{ThemeResource NeutralTextSecondaryBrush}"/>
+                        Foreground="{ThemeResource NeutralTextSecondaryBrush}"/>-->
 
                 </StackPanel>
 
@@ -127,64 +127,42 @@
                     </Button>
 
 
-                    <!-- HEADER AL-QURAN -->
-
-                    <TextBlock
-                        Text="AL-QUR'AN"
-                        Margin="12,18,0,6"
-                        FontSize="12"
-                        FontWeight="SemiBold"
-                        Foreground="{ThemeResource NeutralTextSecondaryBrush}"/>
-
-
-                    <!-- SURAH -->
-
+                    <!-- ================================================= -->
+                    <!-- AL-QUR'AN                                         -->
+                    <!--                                                   -->
+                    <!-- REVISI: sebelumnya ada header teks "AL-QUR'AN"    -->
+                    <!-- (tidak bisa diklik) + dua tombol "Per Surah" dan  -->
+                    <!-- "Per Juz". Sekarang diganti SATU tombol.          -->
+                    <!--                                                   -->
+                    <!-- Alasan: pengguna harus klik 2x (menu -> daftar).  -->
+                    <!-- Tombol ini membuka SurahView (daftar surah),      -->
+                    <!-- yang sudah punya tab "Surah | Juz" sendiri.       -->
+                    <!--                                                   -->
+                    <!-- Event tetap memakai SurahButton_Click supaya      -->
+                    <!-- MainWindow tidak perlu diubah.                    -->
+                    <!-- ================================================= -->
                     <Button
-                        Click="SurahButton_Click"
-                        HorizontalContentAlignment="Left"
-                        Padding="12,10"
-                        Background="Transparent"
-                        BorderThickness="0">
+                    Margin="0,18,0,0"
+                    Click="SurahButton_Click"
+                    HorizontalContentAlignment="Left"
+                    Padding="12,10"
+                    Background="Transparent"
+                    BorderThickness="0">
 
-                        <StackPanel
-                            Orientation="Horizontal"
-                            Spacing="12">
+                                        <StackPanel
+                        Orientation="Horizontal"
+                        Spacing="12">
 
-                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8A5;" FontSize="15" Width="24" />
+                                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE736;" FontSize="15" Width="24" />
 
-                            <TextBlock
-                                Text="Per Surah"
-                                VerticalAlignment="Center"
-                                FontSize="14"/>
+                                            <TextBlock
+                            Text="Al-Qur'an"
+                            VerticalAlignment="Center"
+                            FontSize="14"/>
 
-                        </StackPanel>
+                                        </StackPanel>
 
-                    </Button>
-
-
-                    <!-- JUZ -->
-
-                    <Button
-                        Click="JuzButton_Click"
-                        HorizontalContentAlignment="Left"
-                        Padding="12,10"
-                        Background="Transparent"
-                        BorderThickness="0">
-
-                        <StackPanel
-                            Orientation="Horizontal"
-                            Spacing="12">
-
-                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE736;" FontSize="15" Width="24" />
-
-                            <TextBlock
-                                Text="Per Juz"
-                                VerticalAlignment="Center"
-                                FontSize="14"/>
-
-                        </StackPanel>
-
-                    </Button>
+                                    </Button>
 
 
                     <!-- HALAMAN -->
@@ -405,33 +383,20 @@
                     </Button>
 
 
+                    <!-- REVISI: Per Surah + Per Juz digabung menjadi satu tombol Al-Qur'an -->
                     <Button
-                        Click="SurahButton_Click"
-                        Width="48"
-                        Height="44"
-                        Padding="0"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        ToolTipService.ToolTip="Per Surah">
-
-                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8A5;" FontSize="15" Width="24" />
-
-                    </Button>
-
-
-                    <Button
-                        Click="JuzButton_Click"
-                        Width="48"
-                        Height="44"
-                        Padding="0"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        ToolTipService.ToolTip="Per Juz">
+                    Click="SurahButton_Click"
+                    Width="48"
+                    Height="44"
+                    Padding="0"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    ToolTipService.ToolTip="Al-Qur'an">
 
                         <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE736;" FontSize="15" Width="24" />
 
                     </Button>
-                    
+
                     <!--Halaman
 
 

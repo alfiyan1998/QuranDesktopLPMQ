@@ -1502,7 +1502,7 @@ public sealed partial class CopyAyatDialog : UserControl
         var dialog =
             new ContentDialog
             {
-                Title = "Copy Ayat",
+                Title = "Kutip Ayat",
 
                 Content =
                     message,

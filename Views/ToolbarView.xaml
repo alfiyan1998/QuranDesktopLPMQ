@@ -1,7 +1,52 @@
 <UserControl
     x:Class="QuranKemenag.Views.ToolbarView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:converters="using:QuranKemenag.Converters">
+
+    <UserControl.Resources>
+
+        <!-- Mengubah 1,2,3 menjadi ١,٢,٣ (sudah ada, dipakai juga di SurahView) -->
+        <converters:ArabicNumberConverter x:Key="ArabicNumberConverter"/>
+
+        <!-- =====================================================
+             TEMPLATE ITEM DROPDOWN SURAH
+             Format satu baris:  ١  Al-Fatihah (Pembukaan)
+               - Nomor Arab : ArabicNumberConverter (warna emas)
+               - Nama+arti  : Surah.DisplayJudul (nama Latin + terjemah)
+
+             Dipakai oleh DUA ComboBox (toolbar lebar dan flyout "...")
+             supaya tampilannya selalu sama. Ubah di sini saja.
+
+             Kenapa SATU baris? Template yang sama dipakai juga untuk
+             kotak ComboBox yang TERTUTUP (item terpilih). Jika dibuat
+             dua baris, tulisan akan terpotong karena tinggi kotak
+             ComboBox tetap.
+             ===================================================== -->
+        <DataTemplate x:Key="SurahItemTemplate">
+            <StackPanel
+                Orientation="Horizontal"
+                Spacing="14">
+
+                <!-- Nomor surah dalam angka Arab; Width tetap agar nama rata kiri -->
+                <TextBlock
+                    Width="34"
+                    Text="{Binding Id, Converter={StaticResource ArabicNumberConverter}}"
+                    Foreground="{StaticResource NeutralTextPrimaryBrush}"
+                    FontWeight="SemiBold"
+                    TextAlignment="Right"
+                    VerticalAlignment="Center"/>
+
+                <!-- Nama Latin + arti. Dipotong "..." jika terlalu panjang -->
+                <TextBlock
+                    Text="{Binding DisplayJudul}"
+                    TextTrimming="CharacterEllipsis"
+                    VerticalAlignment="Center"/>
+
+            </StackPanel>
+        </DataTemplate>
+
+    </UserControl.Resources>
 
     <Border Background="{StaticResource NeutralSurfaceBrush}"
             BorderBrush="{StaticResource NeutralBorderBrush}"
@@ -56,19 +101,25 @@
                        FontWeight="SemiBold"
                        Foreground="{StaticResource LpmqGreenDarkBrush}" />
 
-            <!-- Dropdown Surah -->
+            <!-- Dropdown Surah
+     REVISI: sebelumnya DisplayMemberPath="LatinName" (hanya nama Latin).
+     Sekarang memakai SurahItemTemplate: nomor Arab + nama + arti surah.
+     DisplayMemberPath HARUS dihapus, karena tidak boleh dipakai
+     bersamaan dengan ItemTemplate.
+     Width 280 -> 340 agar arti surah muat. Jika toolbar terasa
+     penuh, kecilkan lagi (teks panjang otomatis dipotong "..."). -->
             <ComboBox Grid.Column="2"
-                  x:Name="SurahComboBox"
-                  Width="280"
-                  Margin="8,0"
-                  ItemsSource="{Binding Surahs}"
-                  SelectedItem="{Binding SelectedSurah, Mode=TwoWay}"
-                  DisplayMemberPath="LatinName"
-                  IsTextSearchEnabled="True"
-                  PlaceholderText="Surah"
-                      PlaceholderForeground="{StaticResource NeutralTextPrimaryBrush}"
-                  SelectionChanged="SurahComboBox_SelectionChanged"
-                  DropDownOpened="SurahComboBox_DropDownOpened"/>
+              x:Name="SurahComboBox"
+              Width="340"
+              Margin="8,0"
+              ItemsSource="{Binding Surahs}"
+              SelectedItem="{Binding SelectedSurah, Mode=TwoWay}"
+              ItemTemplate="{StaticResource SurahItemTemplate}"
+              IsTextSearchEnabled="True"
+              PlaceholderText="Surah"
+              PlaceholderForeground="{StaticResource NeutralTextPrimaryBrush}"
+              SelectionChanged="SurahComboBox_SelectionChanged"
+              DropDownOpened="SurahComboBox_DropDownOpened"/>
 
             <!-- Nama Arab Surah (di sebelah kanan ComboBox) -->
             <TextBlock Grid.Column="3"
@@ -101,7 +152,7 @@
     Margin="8,0">
 
                 <TextBlock
-        Text="Mode"
+        Text="Font"
         VerticalAlignment="Center"/>
 
                 <ComboBox
@@ -124,15 +175,56 @@
                           DropDownOpened="GuardedComboBox_DropDownOpened" />
             </StackPanel>
 
-           
 
-            <!-- Tombol Copy -->
-            <Button
-                Grid.Column="7"
-                x:Name="CopyButton"
-                Content="Export"
-                ToolTipService.ToolTip="Salin ayat"
-                Click="CopyButton_Click" />
+
+            <!-- Tombol Kutip
+             REVISI:
+             1. Teks "Export" diganti "Kutip" (fungsi tombol tidak berubah,
+                tetap memanggil CopyButton_Click -> membuka dialog salin ayat).
+             2. Warna diganti hijau LPMQ, sama dengan tab "Surah/Juz" yang aktif
+                (LpmqGreenBrush, teks putih).
+
+             Warna hover/ditekan didefinisikan manual di Button.Resources.
+             Tanpa itu, WinUI memakai warna abu-abu bawaan saat mouse di atas
+             tombol, sehingga teks putih menjadi tidak terbaca.
+             Jika warna hijau utama diubah di Themes/Theme.xaml, tombol ini
+             otomatis ikut karena memakai resource, bukan kode warna langsung. -->
+                    <Button
+            Grid.Column="7"
+            x:Name="CopyButton"
+            Content="Kutip"
+            ToolTipService.ToolTip="Kutip ayat"
+            Click="CopyButton_Click"
+            Padding="18,6"
+            CornerRadius="8"
+            Foreground="White"
+            Background="{StaticResource LpmqGreenBrush}"
+            BorderBrush="{StaticResource LpmqGreenBrush}">
+
+                <Button.Resources>
+                    <!-- Normal -->
+                    <SolidColorBrush x:Key="ButtonBackground"
+                         Color="{StaticResource LpmqGreenColor}"/>
+                    <SolidColorBrush x:Key="ButtonForeground" Color="White"/>
+                    <SolidColorBrush x:Key="ButtonBorderBrush"
+                         Color="{StaticResource LpmqGreenColor}"/>
+
+                    <!-- Saat mouse di atas tombol: hijau sedikit lebih gelap -->
+                    <SolidColorBrush x:Key="ButtonBackgroundPointerOver"
+                         Color="{StaticResource LpmqGreenDarkColor}"/>
+                    <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="White"/>
+                    <SolidColorBrush x:Key="ButtonBorderBrushPointerOver"
+                         Color="{StaticResource LpmqGreenDarkColor}"/>
+
+                    <!-- Saat ditekan: hijau tua -->
+                    <SolidColorBrush x:Key="ButtonBackgroundPressed"
+                         Color="{StaticResource LpmqGreenDarkColor}"/>
+                    <SolidColorBrush x:Key="ButtonForegroundPressed" Color="White"/>
+                    <SolidColorBrush x:Key="ButtonBorderBrushPressed"
+                         Color="{StaticResource LpmqGreenDarkColor}"/>
+                </Button.Resources>
+
+            </Button>
 
             <!-- Overflow button for responsive small widths -->
             <Button Grid.Column="8"
@@ -149,14 +241,14 @@
                                 <TextBlock Text="Surah" />
 
                                 <ComboBox
-                                    Width="240"
-                                    ItemsSource="{Binding Surahs}"
-                                    SelectedItem="{Binding SelectedSurah, Mode=TwoWay}"
-                                    DisplayMemberPath="LatinName"
-                                    IsTextSearchEnabled="True"
-                                    PlaceholderText="Surah"
-                                    PlaceholderForeground="{StaticResource NeutralTextPrimaryBrush}"
-                                    SelectionChanged="SurahComboBox_SelectionChanged" />
+                                Width="300"
+                                ItemsSource="{Binding Surahs}"
+                                SelectedItem="{Binding SelectedSurah, Mode=TwoWay}"
+                                ItemTemplate="{StaticResource SurahItemTemplate}"
+                                IsTextSearchEnabled="True"
+                                PlaceholderText="Surah"
+                                PlaceholderForeground="{StaticResource NeutralTextPrimaryBrush}"
+                                SelectionChanged="SurahComboBox_SelectionChanged" />
                             </StackPanel>
 
                             <StackPanel Spacing="4">
@@ -173,10 +265,10 @@
                             </StackPanel>
 
                             <Button
-                                Content="Copy"
+                                Content="Kutip"
                                 HorizontalAlignment="Stretch"
                                 Click="CopyButton_Click"
-                                ToolTipService.ToolTip="Salin ayat" />
+                                ToolTipService.ToolTip="Kutip ayat" />
 
                             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                 <TextBlock Text="Mode" VerticalAlignment="Center" />

@@ -498,6 +498,11 @@ public sealed partial class MainWindow : Window
         ShowView(HomeView);
     }
 
+    // CATATAN REVISI:
+    // Handler ini sekarang dipanggil oleh tombol sidebar "Al-Qur'an".
+    // Selalu membuka SurahView (daftar surah). Dari sana user bisa pindah
+    // ke daftar Juz lewat tab "Juz" (lihat SurahView_JuzRequested).
+
     private void Sidebar_SurahClicked(
     object? sender,
     EventArgs e)
@@ -707,54 +712,7 @@ public sealed partial class MainWindow : Window
     // TENTANG APLIKASI
     // =====================================================
 
-    /// <summary>
-    /// Membuka dialog "Tentang Aplikasi" saat tombol "i" di sidebar
-    /// ditekan (sidebar lebar maupun ringkas).
-    ///
-    /// Pola yang sama dengan dialog Salin Ayat: ContentDialog yang
-    /// membungkus sebuah UserControl. Dialog tampil DI ATAS halaman yang
-    /// sedang dibuka, sehingga tidak mengubah halaman aktif atau
-    /// navigasi apa pun.
-    ///
-    /// Tampilan: Views/AboutDialog.xaml
-    /// Isi teks: Constants/AboutInfo.cs (edit di sana, bukan di sini)
-    /// </summary>
-
-    //kode lama untuk membuka dialog tentang aplikasi
-    //private async void Sidebar_AboutClicked(
-    //    object? sender,
-    //    EventArgs e)
-    //{
-    //    try
-    //    {
-    //        var dialog =
-    //            new ContentDialog
-    //            {
-    //                // Judul pada bilah atas dialog.
-    //                Title = "Tentang Aplikasi",
-
-    //                // Isi dialog: tata letak yang diisi dari AboutInfo.
-    //                Content = new AboutDialog(),
-
-    //                // Satu tombol untuk menutup.
-    //                CloseButtonText = "Tutup",
-
-    //                DefaultButton = ContentDialogButton.Close,
-
-    //                // ContentDialog di WinUI 3 wajib diberi XamlRoot
-    //                // agar tahu jendela mana yang menampilkannya.
-    //                XamlRoot = Content.XamlRoot
-    //            };
-
-    //        await dialog.ShowAsync();
-    //    }
-    //    catch (Exception ex)
-    //    {
-    //        // Gagal menampilkan dialog tidak boleh menghentikan aplikasi.
-    //        Debug.WriteLine("[ABOUT] Gagal menampilkan dialog:");
-    //        Debug.WriteLine(ex);
-    //    }
-    //}
+    
 
     //kode baru untuk membuka dialog tentang aplikasi
     private void Sidebar_AboutClicked(object? sender, EventArgs e)

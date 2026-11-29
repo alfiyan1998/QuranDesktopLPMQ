@@ -308,8 +308,8 @@ public sealed partial class MainViewModel : ViewModelBase
         new()
         {
             "Standar",
-            "Nyaman",
-            "Besar"
+            
+            "Manual"
         };
 
     /// <summary>
@@ -518,45 +518,29 @@ public sealed partial class MainViewModel : ViewModelBase
 
     /// <summary>
     /// Menerapkan preset ukuran tampilan.
+    ///
+    /// Standar : mengisi ukuran Arab 42, terjemahan 18, isyarat 22
+    ///           (slider terkunci).
+    /// Manual  : TIDAK mengubah apa pun. Ukuran terakhir dipertahankan
+    ///           dan user mengatur sendiri lewat slider.
+    ///
+    /// Preset tidak menyentuh toggle Terjemahan/Isyarat, supaya pilihan
+    /// user tidak tertimpa.
     /// </summary>
     public void ApplyDisplayPreset(string? preset)
     {
-        Debug.WriteLine(
-            $"[PRESET] Selected = {preset}");
+        Debug.WriteLine($"[PRESET] Selected = {preset}");
 
         switch (preset)
         {
             case "Standar":
-
                 ArabicFontSize = 42;
                 TranslationFontSize = 18;
                 IsyaratFontSize = 22;
-
-                ShowTranslation = true;
-                ShowIsyarat = true;
-
                 break;
 
-            case "Nyaman":
-
-                ArabicFontSize = 48;
-                TranslationFontSize = 20;
-                IsyaratFontSize = 24;
-
-                ShowTranslation = true;
-                ShowIsyarat = true;
-
-                break;
-
-            case "Besar":
-
-                ArabicFontSize = 56;
-                TranslationFontSize = 22;
-                IsyaratFontSize = 26;
-
-                ShowTranslation = true;
-                ShowIsyarat = true;
-
+            case "Manual":
+                // Sengaja kosong: nilai sekarang dipertahankan.
                 break;
         }
 

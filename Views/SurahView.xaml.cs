@@ -30,7 +30,8 @@ public sealed partial class SurahView : UserControl
     {
         _allSurahs = surahs.ToList();
 
-        SurahItemsControl.ItemsSource = _allSurahs;
+        // SetSurahs()
+        SurahGrid.ItemsSource = _allSurahs;
     }
 
     private void TxtCari_TextChanged(
@@ -41,7 +42,8 @@ public sealed partial class SurahView : UserControl
 
         if (string.IsNullOrWhiteSpace(keyword))
         {
-            SurahItemsControl.ItemsSource = _allSurahs;
+            // TxtCari_TextChanged() - saat kata kunci kosong
+            SurahGrid.ItemsSource = _allSurahs;
             return;
         }
 
@@ -69,7 +71,8 @@ public sealed partial class SurahView : UserControl
                     s.Id.ToString().Contains(keyword))
                 .ToList();
 
-        SurahItemsControl.ItemsSource = hasil;
+        // TxtCari_TextChanged() - hasil pencarian
+        SurahGrid.ItemsSource = hasil;
     }
 
     private void JuzTab_Click(
@@ -82,16 +85,19 @@ public sealed partial class SurahView : UserControl
     }
 
     /// <summary>
-    /// Menangani klik kartu surah.
+    /// Menangani klik pada kartu surah.
+    ///
+    /// REVISI: dulu memakai Button.Click + Tag (SurahCard_Click).
+    /// Sekarang daftar memakai GridView seperti JuzView, sehingga
+    /// klik ditangkap lewat ItemClick dan data Surah diambil dari
+    /// e.ClickedItem. Event SurahSelected tidak berubah, jadi
+    /// MainWindow (SurahView_SurahSelected) tidak perlu diubah.
     /// </summary>
-    private void SurahCard_Click(
+    private void SurahGrid_ItemClick(
         object sender,
-        RoutedEventArgs e)
+        ItemClickEventArgs e)
     {
-        if (sender is not Button button)
-            return;
-
-        if (button.Tag is not Surah surah)
+        if (e.ClickedItem is not Surah surah)
             return;
 
         SurahSelected?.Invoke(this, surah);

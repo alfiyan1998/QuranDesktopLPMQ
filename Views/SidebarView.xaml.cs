@@ -85,12 +85,18 @@ public sealed partial class SidebarView : UserControl
     {
         HomeClicked?.Invoke(this, EventArgs.Empty);
     }
-
+    // CATATAN REVISI:
+    // Tombol sidebar "Al-Qur'an" memakai handler ini.
+    // Dulu ada dua tombol terpisah ("Per Surah" -> SurahButton_Click,
+    // "Per Juz" -> JuzButton_Click). Sekarang hanya satu tombol, dan
+    // pemilihan Surah/Juz dilakukan lewat tab di dalam SurahView/JuzView.
     private void SurahButton_Click(object sender, RoutedEventArgs e)
     {
         SurahClicked?.Invoke(this, EventArgs.Empty);
     }
-
+    // CATATAN: tidak lagi dipakai oleh XAML sidebar setelah revisi.
+    // Dibiarkan agar tidak merusak wiring di MainWindow.
+    // Boleh dihapus bersama event JuzClicked jika ingin bersih-bersih.
     private void JuzButton_Click(object sender, RoutedEventArgs e)
     {
         JuzClicked?.Invoke(this, EventArgs.Empty);

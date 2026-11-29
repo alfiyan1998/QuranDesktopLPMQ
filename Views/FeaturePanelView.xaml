@@ -44,11 +44,13 @@
                 <Expander
                     Header="Tampilan"
                     HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
                     IsExpanded="True">
 
 
 
-                    <Grid x:Name="ContentRoot">
+                    <!-- REVISI: Stretch agar Grid ikut selebar Expander -->
+                    <Grid x:Name="ContentRoot" HorizontalAlignment="Stretch">
 
                         <ContentControl x:Name="SettingsHost"
                         IsTabStop="False"
@@ -71,22 +73,28 @@
                                 Text="Preset Tampilan"
                                 FontWeight="SemiBold" />
 
-                            <ComboBox
-                                x:Name="PresetComboBox"
-                                SelectedIndex="0"
-                                SelectionChanged="PresetComboBox_SelectionChanged"
-                                HorizontalAlignment="Stretch">
+                                    <ComboBox
+                                    x:Name="PresetComboBox"
+                                    SelectedIndex="0"
+                                    SelectionChanged="PresetComboBox_SelectionChanged"
+                                    HorizontalAlignment="Stretch">
 
-                                <ComboBoxItem Content="Standar" />
-                                <ComboBoxItem Content="Nyaman" />
-                                <ComboBoxItem Content="Besar" />
+                                        <ComboBoxItem Content="Standar" />
 
-                            </ComboBox>
+                                        <!-- REVISI: hanya 2 pilihan.
+         Standar = ukuran tetap (slider terkunci).
+         Manual  = user mengatur sendiri lewat slider.
+         "Nyaman" dan "Besar" dihapus. Teks "Manual" dicocokkan lewat
+         kode (FeaturePanelView.xaml.cs & MainViewModel), jadi jangan
+         diubah sendiri tanpa mengubah keduanya. -->
+                                        <ComboBoxItem Content="Manual" />
 
-                            <TextBlock
+                                    </ComboBox>
+
+                                    <!--<TextBlock
         Text="Preset mengatur ukuran Arab, terjemahan, dan Bahasa Isyarat sekaligus."
         Style="{StaticResource SubtleTextStyle}"
-        TextWrapping="Wrap" />
+        TextWrapping="Wrap" />-->
 
                         </StackPanel>
 
@@ -177,8 +185,20 @@
                         <!-- =====================================================
                          UKURAN TEKS ARAB
                          ===================================================== -->
+                                <!-- REVISI: pembungkus memakai ContentControl (bukan StackPanel langsung)
+                             karena StackPanel tidak punya properti IsEnabled (error CS1061).
+                             ContentControl punya IsEnabled, dan nilainya otomatis diturunkan ke
+                             semua slider di dalamnya (pola yang sama dengan SettingsHost).
+                             Nama x:Name TIDAK boleh diubah: dipakai FeaturePanelView.xaml.cs
+                             (UpdateSizeSliderLock). -->
+                                                        <ContentControl
+                            x:Name="SizeSettingsPanel"
+                            IsTabStop="False"
+                            HorizontalContentAlignment="Stretch"
+                            VerticalContentAlignment="Top">
 
-                        <StackPanel
+                                    <StackPanel Spacing="16">
+                                        <StackPanel
                             Spacing="8"
                             Margin="0,4,0,0">
 
@@ -213,10 +233,10 @@
 
                             </Grid>
 
-                            <TextBlock
+                            <!--<TextBlock
                                     Text="Atur ukuran teks Arab sesuai kenyamanan membaca."
                                     Style="{StaticResource SubtleTextStyle}"
-                                    TextWrapping="Wrap" />
+                                    TextWrapping="Wrap" />-->
 
                         </StackPanel>
 
@@ -260,10 +280,10 @@ Margin="0,4,0,0">
 
                             </Grid>
 
-                            <TextBlock
+                            <!--<TextBlock
     Text="Atur ukuran teks terjemahan sesuai kenyamanan membaca."
     Style="{StaticResource SubtleTextStyle}"
-    TextWrapping="Wrap" />
+    TextWrapping="Wrap" />-->
 
                         </StackPanel>
 
@@ -308,14 +328,17 @@ Margin="0,4,0,0">
 
                             </Grid>
 
-                            <TextBlock
+                            <!--<TextBlock
         Text="Atur ukuran teks Bahasa Isyarat sesuai kenyamanan membaca."
         Style="{StaticResource SubtleTextStyle}"
-        TextWrapping="Wrap" />
+        TextWrapping="Wrap" />-->
 
                         </StackPanel>
+                                    </StackPanel>
 
-                    <!--</StackPanel>
+                                </ContentControl>
+
+                                <!--</StackPanel>
 
                 </Expander> -->
                             

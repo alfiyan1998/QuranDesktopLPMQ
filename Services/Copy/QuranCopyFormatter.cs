@@ -24,7 +24,14 @@ public sealed class QuranCopyFormatter
     /// <summary>
     /// Format seluruh ayat menjadi satu string.
     /// </summary>
-    public string Format(
+    /// sebelum selang seling
+    //public string Format(
+    //    IReadOnlyList<Ayat> ayats,
+    //    CopyOptions options,
+    //    IReadOnlyDictionary<int, string>? surahNames = null)
+    // SEBELUM: public string Format(
+    // SESUDAH:
+    private string FormatSequential(
         IReadOnlyList<Ayat> ayats,
         CopyOptions options,
         IReadOnlyDictionary<int, string>? surahNames = null)
@@ -76,14 +83,154 @@ public sealed class QuranCopyFormatter
             .Trim();
     }
 
+    // =============================================================
+    // PENGATUR URUTAN: BIASA (DIKELOMPOKKAN) vs SELANG-SELING
+    //
+    // Tidak dicentang  : semua Arab -> semua terjemahan -> semua isyarat
+    // Dicentang        : per ayat (Arab, terjemahan, Arab, terjemahan, ...)
+    //
+    // Satu ayat saja (Ayat saat ini) selalu sama, jadi langsung per ayat.
+    // Cara kerja: formatter per-ayat (Sequential) dipanggil beberapa kali,
+    // satu kali untuk tiap jenis konten, lalu hasilnya disambung.
+    // =============================================================
+
+    private static bool ShouldGroupBySection(
+        IReadOnlyList<Ayat> ayats,
+        CopyOptions options)
+    {
+        return !options.AlternateContent && ayats.Count > 1;
+    }
+
     /// <summary>
-    /// Format ayat menjadi CopyResult yang mempertahankan
-    /// informasi font untuk setiap block.
+    /// Memecah opsi menjadi beberapa "bagian": Arab, Terjemahan, Isyarat.
+    /// Label Surah:ayat hanya dipasang di bagian PERTAMA supaya tidak
+    /// muncul berulang.
+    /// </summary>
+    private static List<CopyOptions> BuildSectionOptions(CopyOptions o)
+    {
+        var list = new List<CopyOptions>();
+        bool first = true;
+
+        if (o.IncludeArabic)
+        {
+            list.Add(CloneOptions(o, true, false, false, o.AddSurahAyah && first));
+            first = false;
+        }
+
+        if (o.IncludeTranslation)
+        {
+            list.Add(CloneOptions(o, false, true, false, o.AddSurahAyah && first));
+            first = false;
+        }
+
+        if (o.IncludeSignLanguage)
+        {
+            list.Add(CloneOptions(o, false, false, true, o.AddSurahAyah && first));
+        }
+
+        return list;
+    }
+
+    private static CopyOptions CloneOptions(
+        CopyOptions o,
+        bool arabic,
+        bool translation,
+        bool signLanguage,
+        bool surahAyah)
+    {
+        return new CopyOptions
+        {
+            IncludeArabic = arabic,
+            IncludeTranslation = translation,
+            IncludeTransliteration = o.IncludeTransliteration,
+            IncludeSignLanguage = signLanguage,
+            ArabicFont = o.ArabicFont,
+            AddParentheses = o.AddParentheses,
+            AlternateContent = false,
+            AddAyahNumber = o.AddAyahNumber,
+            AddSurahAyah = surahAyah,
+            Target = o.Target
+        };
+    }
+
+    /// <summary>
+    /// Format seluruh ayat menjadi satu string.
+    /// </summary>
+    public string Format(
+        IReadOnlyList<Ayat> ayats,
+        CopyOptions options,
+        IReadOnlyDictionary<int, string>? surahNames = null)
+    {
+        if (ayats is null || ayats.Count == 0)
+            return string.Empty;
+
+        if (options is null)
+            throw new ArgumentNullException(nameof(options));
+
+        if (!ShouldGroupBySection(ayats, options))
+            return FormatSequential(ayats, options, surahNames);
+
+        var sections = new List<string>();
+
+        foreach (var sectionOptions in BuildSectionOptions(options))
+        {
+            var text = FormatSequential(ayats, sectionOptions, surahNames);
+
+            if (!string.IsNullOrWhiteSpace(text))
+                sections.Add(text);
+        }
+
+        return string.Join(
+            Environment.NewLine + Environment.NewLine,
+            sections);
+    }
+
+    /// <summary>
+    /// Format ayat menjadi CopyResult (dipakai Word / PowerPoint).
     /// </summary>
     public CopyResult FormatBlocks(
         IReadOnlyList<Ayat> ayats,
         CopyOptions options,
         IReadOnlyDictionary<int, string>? surahNames = null)
+    {
+        if (ayats is null || ayats.Count == 0)
+            return new CopyResult();
+
+        if (options is null)
+            throw new ArgumentNullException(nameof(options));
+
+        if (!ShouldGroupBySection(ayats, options))
+            return FormatBlocksSequential(ayats, options, surahNames);
+
+        var result = new CopyResult();
+
+        foreach (var sectionOptions in BuildSectionOptions(options))
+        {
+            var section = FormatBlocksSequential(ayats, sectionOptions, surahNames);
+
+            foreach (var block in section.Blocks)
+                result.Blocks.Add(block);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Format ayat menjadi CopyResult yang mempertahankan
+    /// informasi font untuk setiap block.
+    /// </summary>
+    /// sebelum selang seling 
+    //public CopyResult FormatBlocks(
+    //    IReadOnlyList<Ayat> ayats,
+    //    CopyOptions options,
+    //    IReadOnlyDictionary<int, string>? surahNames = null)
+
+    // SEBELUM: public CopyResult FormatBlocks(
+    // SESUDAH:
+    private CopyResult FormatBlocksSequential(
+            IReadOnlyList<Ayat> ayats,
+            CopyOptions options,
+            IReadOnlyDictionary<int, string>? surahNames = null)
     {
         if (ayats is null || ayats.Count == 0)
             return new CopyResult();

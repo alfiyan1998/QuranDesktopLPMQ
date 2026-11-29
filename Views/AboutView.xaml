@@ -18,6 +18,7 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
             <!-- ================================= -->
@@ -164,7 +165,7 @@
                                 </StackPanel>
 
                                 <TextBlock
-                                    Text="• Tombol Copy pada navigasi atas untuk menyalin ayat-ayat yang dipilih pengguna.&#10;• Hasil salinan dirancang agar mudah ditempel ke Microsoft Word maupun PowerPoint."
+                                    Text="• Tombol Kutip pada navigasi atas untuk menyalin ayat-ayat yang dipilih pengguna.&#10;• Hasil salinan dirancang agar mudah ditempel ke Microsoft Word maupun PowerPoint."
                                     TextWrapping="Wrap"
                                     FontSize="14"
                                     LineHeight="21"
@@ -233,7 +234,7 @@
                                 Foreground="{StaticResource LpmqGreenBrush}"/>
 
                             <TextBlock
-                                Text="Tim Pengembang"
+                                Text="Tim Pengembang Aplikasi"
                                 FontSize="19"
                                 FontWeight="SemiBold"
                                 Foreground="{StaticResource LpmqGreenDarkBrush}"/>
@@ -347,12 +348,189 @@
             </Grid>
 
 
+            <!-- ================================================= -->
+            <!-- 5. TIM PENGEMBANG FONT (DROPDOWN / EXPANDER)      -->
+            <!--                                                   -->
+            <!-- REVISI: kartu baru selebar halaman di bawah dua   -->
+            <!-- kartu di atasnya, supaya kartu "Fitur Utama" dan  -->
+            <!-- "Tim Pengembang" tidak berubah ukuran saat dibuka.-->
+            <!--                                                   -->
+            <!-- Awalnya TERTUTUP (IsExpanded="False"): hanya satu -->
+            <!-- baris judul. Klik untuk membuka. Bukan pop up;    -->
+            <!-- isi membuka ke bawah dan footer ikut turun.       -->
+            <!--                                                   -->
+            <!-- Data berasal dari dokumen "Tim Pengembangan Font  -->
+            <!-- LPMQ Isep Misbah Handwriting". Jika ada pergantian-->
+            <!-- anggota, edit teks di bawah ini.                  -->
+            <!-- ================================================= -->
+
+            <Border
+    Grid.Row="4"
+    Style="{StaticResource CardBorderStyle}"
+    Padding="8,2">
+
+                <Expander
+        HorizontalAlignment="Stretch"
+        HorizontalContentAlignment="Stretch"
+        IsExpanded="False"
+        Background="Transparent"
+        BorderThickness="0">
+
+                    <!-- Hilangkan garis/latar bawaan Expander agar menyatu dengan kartu -->
+                    <Expander.Resources>
+                        <SolidColorBrush x:Key="ExpanderContentBackground" Color="Transparent"/>
+                        <SolidColorBrush x:Key="ExpanderContentBorderBrush" Color="Transparent"/>
+                        <Thickness x:Key="ExpanderContentBorderThickness">0</Thickness>
+                    </Expander.Resources>
+
+                    <!-- ================= JUDUL (selalu terlihat) ================= -->
+                    <Expander.Header>
+                        <StackPanel
+                Orientation="Horizontal"
+                Spacing="12"
+                Padding="0,6">
+
+                            <FontIcon
+                    Glyph="&#xE8D2;"
+                    FontSize="20"
+                    VerticalAlignment="Center"
+                    Foreground="{StaticResource LpmqGreenBrush}"/>
+
+                            <StackPanel Spacing="2">
+
+                                <TextBlock
+                        Text="Tim Pengembang Font"
+                        FontSize="16"
+                        FontWeight="SemiBold"
+                        Foreground="{StaticResource LpmqGreenDarkBrush}"/>
+
+                                <TextBlock
+                        Text="LPMQ Isep Misbah (Handwriting)"
+                        FontSize="12"
+                        Foreground="{StaticResource NeutralTextSecondaryBrush}"/>
+
+                            </StackPanel>
+
+                        </StackPanel>
+                    </Expander.Header>
+
+                    <!-- ================= ISI (tampil saat dibuka) ================= -->
+                    <Expander.Content>
+                        <StackPanel Spacing="16">
+
+                            <!-- PENGURUS: 3 kolom x 2 baris.
+                     Tiap sel = nama (tebal) + jabatan (abu-abu). -->
+                            <Grid ColumnSpacing="24" RowSpacing="14">
+
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2">
+                                    <TextBlock Text="Dr. H. Abdul Aziz Sidqi, M.Ag." FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Kepala LPMQ (Penanggung Jawab)" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource NeutralTextSecondaryBrush}"/>
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2">
+                                    <TextBlock Text="Dr. H. Zarkasi, M.A." FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Koordinator Digitalisasi Al-Qur'an dan Produk Kajian" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource NeutralTextSecondaryBrush}"/>
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="0" Grid.Column="2" Spacing="2">
+                                    <TextBlock Text="Agus Nurul Saripudin, S.Kom" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Koordinator Jabatan Fungsional Pranata Komputer" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource NeutralTextSecondaryBrush}"/>
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="1" Grid.Column="0" Spacing="2">
+                                    <TextBlock Text="Muhammad Zamroni Ahbab, S.S.I." FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Pengarah Pengembangan Font" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource NeutralTextSecondaryBrush}"/>
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="1" Grid.Column="1" Spacing="2">
+                                    <TextBlock Text="Salim Rusydi Cahyono, Lc" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Ketua Tim" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource NeutralTextSecondaryBrush}"/>
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="1" Grid.Column="2" Spacing="2">
+                                    <TextBlock Text="Muhammad Hilman Hirzi, S.Ag., M.Ag." FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Sekretaris Tim" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource NeutralTextSecondaryBrush}"/>
+                                </StackPanel>
+
+                            </Grid>
+
+                            <!-- Garis pemisah tipis -->
+                            <Border
+                    Height="1"
+                    Background="{StaticResource NeutralBorderBrush}"/>
+
+                            <!-- ANGGOTA: 3 kolom, tiap kolom satu TextBlock.
+                     Satu nama per baris (&#10; = baris baru), diawali "• ".
+                     Urutan mengikuti dokumen asli (nomor 1 s.d. 27). -->
+                            <TextBlock
+                    Text="Anggota"
+                    FontWeight="SemiBold"
+                    FontSize="14"/>
+
+                            <Grid ColumnSpacing="24">
+
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Kolom 1: nomor 1 - 9 -->
+                                <TextBlock
+                        Grid.Column="0"
+                        FontSize="13"
+                        LineHeight="21"
+                        TextWrapping="Wrap"
+                        Foreground="{StaticResource NeutralTextSecondaryBrush}"
+                        Text="• Chaerul Ikhsan, S.Th.I&#10;• Fitroh Ni'matul Kafiyah, S.Ag&#10;• Ivana Nikita Malinda, S.S.I&#10;• Malpha Della Thalita, S.H&#10;• Frida Padlunnisa, S.Si&#10;• Nurul Qoyyimah, Lc., M.Ag&#10;• Dwi Apriyanto Putera, S.Pd.&#10;• Muhammad Ebin Rajab Sihombing, S.Ag&#10;• Sinta Nuriah, S.Ag"/>
+
+                                <!-- Kolom 2: nomor 10 - 18.
+                         TODO: nomor 15 belum ada di dokumen yang diterima.
+                         Tambahkan "• Nama Nomor 15&#10;" tepat setelah
+                         "Ikrimah Rizqia, S.Ag&#10;" agar urutan sesuai dokumen. -->
+                                <TextBlock
+                        Grid.Column="1"
+                        FontSize="13"
+                        LineHeight="21"
+                        TextWrapping="Wrap"
+                        Foreground="{StaticResource NeutralTextSecondaryBrush}"
+                        Text="• Hilma Nurlaila Azhari, S.Ag&#10;• Munjayanah, S.Ag&#10;• Waliyurrohman, S.Ag&#10;• Muhammad Alfan Arifian, Lc&#10;• Ikrimah Rizqia, S.Ag&#10;• Fahmi Islami, S.Ag&#10;• Andri Dharmawan, S.Pd&#10;• Abdul Majit, S.Ag"/>
+
+                                <!-- Kolom 3: nomor 19 - 27 -->
+                                <TextBlock
+                        Grid.Column="2"
+                        FontSize="13"
+                        LineHeight="21"
+                        TextWrapping="Wrap"
+                        Foreground="{StaticResource NeutralTextSecondaryBrush}"
+                        Text="• Dasrul, S.Ag&#10;• Tubagus Muhammad Farhan, S.Ag&#10;• Devy Meris Rowanti, S.Ag&#10;• Anton Lukmanul Hakim, S.Ag&#10;• Hairatu Saleha, S.Ag&#10;• Ahmad Jauhari Abbas, S.Ag&#10;• Ida Nur Laila Sari, S.Ag&#10;• Siti Aisyah Fatihaturrizqiyah, S.Pd&#10;• Fuadiyati Firdausiana, Lc"/>
+
+                            </Grid>
+
+                        </StackPanel>
+                    </Expander.Content>
+
+                </Expander>
+
+            </Border>
+
+
             <!-- ================================= -->
-            <!-- 5. FOOTER                         -->
+            <!-- 6. FOOTER                         -->
             <!-- ================================= -->
 
             <Border
-                Grid.Row="4"
+                Grid.Row="5"
                 BorderBrush="{StaticResource NeutralBorderBrush}"
                 BorderThickness="0,1,0,0"
                 Padding="0,10,0,0">
