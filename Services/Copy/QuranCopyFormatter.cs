@@ -199,21 +199,67 @@ public sealed class QuranCopyFormatter
         if (options is null)
             throw new ArgumentNullException(nameof(options));
 
+        // REVISI: SELANG-SELING untuk rentang ayat.
+        // Per ayat tetap Arab, terjemahan, isyarat, Arab, terjemahan, ...
+        // tetapi label Surah:ayat TIDAK lagi di bawah tiap ayat. Label
+        // dikumpulkan jadi SATU di akhir tiap surah, misalnya
+        // "(Al-Ikhlas/112: 1-4)", sama dengan mode kelompok. Header
+        // "[Nama Surah]" juga tidak dipakai (batas surah = label di akhir).
+        // Satu ayat saja (Ayat saat ini) tidak berubah.
+        if (options.AlternateContent && ayats.Count > 1)
+        {
+            var alternateOptions =
+                CloneOptions(
+                    options,
+                    options.IncludeArabic,
+                    options.IncludeTranslation,
+                    options.IncludeSignLanguage,
+                    false);
+
+            // CloneOptions mematikan selang-seling, nyalakan lagi.
+            alternateOptions.AlternateContent = true;
+
+            return FormatBlocksBySurah(
+                ayats,
+                alternateOptions,
+                surahNames,
+                options.AddSurahAyah);
+        }
+
         if (!ShouldGroupBySection(ayats, options))
             return FormatBlocksSequential(ayats, options, surahNames);
 
         var result = new CopyResult();
 
+        // REVISI: pada mode kelompok, label Surah:ayat TIDAK lagi per ayat.
+        // Setiap bagian (Arab, terjemahan, isyarat) diberi SATU label rentang
+        // per surah, misalnya "(An-Nas/114: 1-6)", sehingga batas antar surah
+        // dan antar bagian jelas. Header "[Nama Surah]" tidak dipakai lagi.
+        bool addLabels = options.AddSurahAyah;
+
         foreach (var sectionOptions in BuildSectionOptions(options))
         {
-            var section = FormatBlocksSequential(ayats, sectionOptions, surahNames);
+            // Label ditangani per surah di bawah, bukan per ayat.
+            sectionOptions.AddSurahAyah = false;
+
+            // Bagian yang hanya berisi Arab disambung dalam satu paragraf
+            // per surah (gaya mushaf). Terjemahan dan isyarat tetap per ayat,
+            // tetapi dikelompokkan per surah.
+            bool arabicOnlySection =
+                sectionOptions.IncludeArabic &&
+                !sectionOptions.IncludeTranslation &&
+                !sectionOptions.IncludeSignLanguage;
+
+            var section = arabicOnlySection
+                ? FormatBlocksArabicInline(ayats, sectionOptions, surahNames, addLabels)
+                : FormatBlocksBySurah(ayats, sectionOptions, surahNames, addLabels);
 
             foreach (var block in section.Blocks)
                 result.Blocks.Add(block);
         }
-
-        return result;
+        return result;         
     }
+
 
     /// <summary>
     /// Format ayat menjadi CopyResult yang mempertahankan
@@ -227,6 +273,173 @@ public sealed class QuranCopyFormatter
 
     // SEBELUM: public CopyResult FormatBlocks(
     // SESUDAH:
+
+
+    // =============================================================
+    // PEMBANTU UNTUK MODE KELOMPOK
+    // =============================================================
+
+    /// <summary>
+    /// Mengelompokkan ayat yang berurutan berdasarkan surah.
+    /// </summary>
+    private static List<List<Ayat>> GroupBySurah(
+        IReadOnlyList<Ayat> ayats)
+    {
+        var groups = new List<List<Ayat>>();
+
+        foreach (var ayat in ayats)
+        {
+            if (groups.Count == 0 || groups[^1][0].Surah != ayat.Surah)
+                groups.Add(new List<Ayat>());
+
+            groups[^1].Add(ayat);
+        }
+
+        return groups;
+    }
+
+    /// <summary>
+    /// Label rentang satu surah, contoh: (An-Nas/114: 1-6).
+    /// Jika hanya satu ayat: (An-Nas/114: 3).
+    /// </summary>
+    private static CopyBlock BuildRangeLabelBlock(
+        string surahName,
+        int surahNumber,
+        int firstAyat,
+        int lastAyat)
+    {
+        string range =
+            firstAyat == lastAyat
+                ? $"{firstAyat}"
+                : $"{firstAyat}-{lastAyat}";
+
+        return new CopyBlock
+        {
+            Text = $"({surahName}/{surahNumber}: {range})",
+            Type = CopyBlockType.SurahInfo,
+            FontFamily = null,
+            FontSize = 10,
+            IsRightToLeft = false
+        };
+    }
+
+    // =============================================================
+    // ARAB DISAMBUNG (satu paragraf per surah)
+    // Tiap ayat tetap satu blok (font tulisan tangan bisa berbeda tiap
+    // ayat), disambung lewat CopyBlock.JoinWithNext.
+    // Tanpa header "[Nama Surah]" dan tanpa Bismillah: batas antar surah
+    // ditandai oleh label rentang di bawah tiap paragraf.
+    // =============================================================
+    private CopyResult FormatBlocksArabicInline(
+        IReadOnlyList<Ayat> ayats,
+        CopyOptions options,
+        IReadOnlyDictionary<int, string>? surahNames,
+        bool addLabels)
+    {
+        var result = new CopyResult();
+
+        foreach (var group in GroupBySurah(ayats))
+        {
+            var withText = group
+                .Where(a => !string.IsNullOrWhiteSpace(a.Teks))
+                .ToList();
+
+            for (int i = 0; i < withText.Count; i++)
+            {
+                var ayat = withText[i];
+
+                result.Blocks.Add(
+                    new CopyBlock
+                    {
+                        Text = BuildArabicText(ayat, options),
+                        Type = CopyBlockType.Arabic,
+                        FontFamily = GetArabicFontFamily(ayat, options),
+                        FontSize = 18,
+                        IsRightToLeft = true,
+
+                        // Semua ayat kecuali yang terakhir disambung.
+                        JoinWithNext = i < withText.Count - 1
+                    });
+            }
+
+            if (withText.Count == 0)
+                continue;
+
+            if (addLabels)
+            {
+                result.Blocks.Add(
+                    BuildRangeLabelBlock(
+                        GetSurahName(group[0].Surah, surahNames),
+                        group[0].Surah,
+                        withText[0].AyatNumber,
+                        withText[^1].AyatNumber));
+            }
+
+            result.Blocks.Add(
+                new CopyBlock
+                {
+                    Text = string.Empty,
+                    Type = CopyBlockType.Separator
+                });
+        }
+
+        return result;
+    }
+
+    // =============================================================
+    // TERJEMAHAN / ISYARAT DIKELOMPOKKAN PER SURAH
+    //
+    // Tiap ayat tetap satu baris (seperti sebelumnya), tetapi dikelompokkan
+    // per surah dan diakhiri satu label rentang "(Surah/no: awal-akhir)"
+    // bila addLabels = true. Dengan begitu jelas terjemahan (atau isyarat)
+    // ini milik surah mana, dan tiap bagian tidak menyambung dengan
+    // bagian berikutnya.
+    // =============================================================
+    private CopyResult FormatBlocksBySurah(
+        IReadOnlyList<Ayat> ayats,
+        CopyOptions options,
+        IReadOnlyDictionary<int, string>? surahNames,
+        bool addLabels)
+    {
+        var result = new CopyResult();
+
+        foreach (var group in GroupBySurah(ayats))
+        {
+            // Satu surah saja per panggilan, jadi tidak ada header surah baru.
+            var section =
+                FormatBlocksSequential(group, options, surahNames);
+
+            bool hasContent =
+                section.Blocks.Any(b => b.Type != CopyBlockType.Separator);
+
+            if (!hasContent)
+                continue;
+
+            foreach (var block in section.Blocks)
+                result.Blocks.Add(block);
+
+            if (addLabels)
+            {
+                result.Blocks.Add(
+                    BuildRangeLabelBlock(
+                        GetSurahName(group[0].Surah, surahNames),
+                        group[0].Surah,
+                        group[0].AyatNumber,
+                        group[^1].AyatNumber));
+            }
+
+            result.Blocks.Add(
+                new CopyBlock
+                {
+                    Text = string.Empty,
+                    Type = CopyBlockType.Separator
+                });
+        }
+
+        return result;
+    }
+
+
     private CopyResult FormatBlocksSequential(
             IReadOnlyList<Ayat> ayats,
             CopyOptions options,
@@ -740,41 +953,41 @@ public sealed class QuranCopyFormatter
                 });
         }
 
-        // ---------------------------------------------------------
-        // Bismillah
-        // ---------------------------------------------------------
+        //// ---------------------------------------------------------
+        //// Bismillah
+        //// ---------------------------------------------------------
 
-        if (ayat.Surah != 1 &&
-            ayat.AyatNumber == 1 &&
-            options.IncludeArabic)
-        {
-            string bismillah =
-                "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ";
+        //if (ayat.Surah != 1 &&
+        //    ayat.AyatNumber == 1 &&
+        //    options.IncludeArabic)
+        //{
+        //    string bismillah =
+        //        "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ";
 
-            if (options.AddParentheses)
-            {
-                bismillah =
-                    $"{OpenParenthesis} " +
-                    $"{bismillah} " +
-                    $"{CloseParenthesis}";
-            }
+        //    if (options.AddParentheses)
+        //    {
+        //        bismillah =
+        //            $"{OpenParenthesis} " +
+        //            $"{bismillah} " +
+        //            $"{CloseParenthesis}";
+        //    }
 
-            result.Blocks.Add(
-                new CopyBlock
-                {
-                    Text = bismillah,
+        //    result.Blocks.Add(
+        //        new CopyBlock
+        //        {
+        //            Text = bismillah,
 
-                    Type = CopyBlockType.Arabic,
+        //            Type = CopyBlockType.Arabic,
 
-                    FontFamily = GetArabicFontFamily(
-                        ayat,
-                        options),
+        //            FontFamily = GetArabicFontFamily(
+        //                ayat,
+        //                options),
 
-                    FontSize = 18,
+        //            FontSize = 18,
 
-                    IsRightToLeft = true
-                });
-        }
+        //            IsRightToLeft = true
+        //        });
+        //}
     }
 
     private static void AddAlternateBlocks(
@@ -980,25 +1193,24 @@ public sealed class QuranCopyFormatter
         // range memasuki ayat pertama surah tersebut.
         // ---------------------------------------------------------
 
-        if (ayat.Surah != 1 &&
-            ayat.AyatNumber == 1 &&
-            options.IncludeArabic)
-        {
-            string bismillah =
-                "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ";
+        //if (ayat.Surah != 1 &&
+        //    ayat.AyatNumber == 1 &&
+        //    options.IncludeArabic)
+        //{
+        //    string bismillah =
+        //        "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ";
 
-            if (options.AddParentheses)
-            {
-                bismillah =
-                    $"{OpenParenthesis} " +
-                    $"{bismillah} " +
-                    $"{CloseParenthesis}";
-            }
+        //    if (options.AddParentheses)
+        //    {
+        //        bismillah =
+        //            $"{OpenParenthesis} " +
+        //            $"{bismillah} " +
+        //            $"{CloseParenthesis}";
+        //    }
 
-            output.AppendLine(
-                bismillah);
+        //    output.AppendLine(
+        //        bismillah);
 
-            output.AppendLine();
+        //    output.AppendLine();
         }
     }
-}

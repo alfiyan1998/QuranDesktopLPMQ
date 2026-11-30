@@ -857,11 +857,17 @@ public sealed class PowerPointCopyService
             }
             //Edit akhir
 
-            // InsertAfter menambahkan teks di akhir dan mengembalikan
-            // TextRange HANYA untuk teks yang baru dimasukkan.
-            // Dengan begitu format hanya mengenai blok ini.
+            
+
+            // REVISI: blok yang disambung (JoinWithNext) diakhiri spasi,
+            // bukan "\r" (paragraf baru), agar ayat Arab satu paragraf.
+            string ending =
+                block.JoinWithNext
+                    ? " "
+                    : "\r";
+
             dynamic range =
-                textFrame.TextRange.InsertAfter(text + "\r");
+                textFrame.TextRange.InsertAfter(text + ending);
 
             FormatBlock(range, block);
 
@@ -995,6 +1001,8 @@ public sealed class PowerPointCopyService
         // Terjemahan memakai font bawaan template.
         if (!string.IsNullOrWhiteSpace(block.FontFamily))
             ApplyFont(range, block.FontFamily!);
+        else
+            ApplyThemeBodyFont(range);
 
         // ---------- Arah baca & perataan ----------
         switch (block.Type)
@@ -1035,6 +1043,17 @@ public sealed class PowerPointCopyService
         {
             // Abaikan.
         }
+    }
+
+    // Mengembalikan teks ke font isi bawaan tema PowerPoint ("+mn-lt" =
+    // Minor Latin, font isi tema yang sedang dipakai).
+    private static void ApplyThemeBodyFont(dynamic range)
+    {
+        const string themeBodyFont = "+mn-lt";
+
+        try { range.Font.Name = themeBodyFont; } catch { }
+        try { range.Font.NameAscii = themeBodyFont; } catch { }
+        try { range.Font.NameOther = themeBodyFont; } catch { }
     }
 
     /// <summary>

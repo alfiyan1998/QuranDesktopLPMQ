@@ -398,6 +398,11 @@ public sealed class WordCopyService
                 textToInsert = ToLogicalRtlText(block.Text);
             }
 
+            if (block.Type == CopyBlockType.SurahInfo)
+            {
+                textToInsert = "\u202D" + block.Text + "\u202C";
+            }
+
             int start =
                 GetSelectionStart(selection);
 
@@ -460,7 +465,13 @@ public sealed class WordCopyService
                     break;
             }
 
-            selection.TypeParagraph();
+            // REVISI: blok yang disambung (JoinWithNext) hanya diberi spasi
+            // agar ayat-ayat Arab mengalir dalam satu paragraf.
+            // Blok terakhir pada paragraf tetap memakai paragraf baru.
+            if (block.JoinWithNext)
+                selection.TypeText(" ");
+            else
+                selection.TypeParagraph();
         }
     }
 
@@ -816,10 +827,21 @@ public sealed class WordCopyService
         // FONT SIZE
         // ========================================================
 
-        range.Font.Size =
+        double arabicSize =
             block.FontSize > 0
                 ? block.FontSize
                 : 18;
+
+        range.Font.Size = arabicSize;
+
+        try
+        {
+            range.Font.SizeBi = arabicSize;
+        }
+        catch
+        {
+            // Abaikan jika Word tidak menyediakan SizeBi
+        }
 
         // ========================================================
         // SPACING

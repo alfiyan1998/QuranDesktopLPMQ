@@ -27,4 +27,13 @@ public sealed class CopyBlock
     public double FontSize { get; set; }
 
     public bool IsRightToLeft { get; set; }
+
+    /// <summary>
+    /// True = blok ini DISAMBUNG ke blok berikutnya dalam paragraf yang
+    /// sama (hanya dipisah spasi, tanpa paragraf baru).
+    /// Dipakai agar ayat-ayat Arab tampil mengalir dalam satu paragraf
+    /// (gaya mushaf) pada mode tanpa selang-seling.
+    /// Word/PowerPoint: jika true, tulis spasi, bukan paragraf baru.
+    /// </summary>
+    public bool JoinWithNext { get; set; }
 }

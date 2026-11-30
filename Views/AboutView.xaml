@@ -433,33 +433,33 @@
                                 </Grid.RowDefinitions>
 
                                 <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="Dr. H. Abdul Aziz Sidqi, M.Ag." FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"/>
-                                    <TextBlock Text="Kepala LPMQ (Penanggung Jawab)" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource NeutralTextSecondaryBrush}"/>
+                                    <TextBlock Text="Kepala LPMQ (Penanggung Jawab)" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                    <TextBlock Text="Dr. H. Abdul Aziz Sidqi, M.Ag."  FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource NeutralTextSecondaryBrush}"/>
                                 </StackPanel>
 
                                 <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2">
-                                    <TextBlock Text="Dr. H. Zarkasi, M.A." FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"/>
-                                    <TextBlock Text="Koordinator Digitalisasi Al-Qur'an dan Produk Kajian" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource NeutralTextSecondaryBrush}"/>
+                                    <TextBlock Text="Koordinator Digitalisasi Al-Qur'an dan Produk Kajian" FontSize="12" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Dr. H. Zarkasi, M.A."  FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource NeutralTextSecondaryBrush}"/>
                                 </StackPanel>
 
                                 <StackPanel Grid.Row="0" Grid.Column="2" Spacing="2">
-                                    <TextBlock Text="Agus Nurul Saripudin, S.Kom" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"/>
-                                    <TextBlock Text="Koordinator Jabatan Fungsional Pranata Komputer" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource NeutralTextSecondaryBrush}"/>
+                                    <TextBlock Text="Koordinator Jabatan Fungsional Pranata Komputer" FontSize="12" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                    <TextBlock Text="Agus Nurul Saripudin, S.Kom"  FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource NeutralTextSecondaryBrush}"/>
                                 </StackPanel>
 
                                 <StackPanel Grid.Row="1" Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="Muhammad Zamroni Ahbab, S.S.I." FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"/>
-                                    <TextBlock Text="Pengarah Pengembangan Font" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource NeutralTextSecondaryBrush}"/>
+                                    <TextBlock Text="Pengarah Pengembangan Font" FontSize="12" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Muhammad Zamroni Ahbab, S.S.I." FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource NeutralTextSecondaryBrush}"/>
                                 </StackPanel>
 
                                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="2">
-                                    <TextBlock Text="Salim Rusydi Cahyono, Lc" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"/>
-                                    <TextBlock Text="Ketua Tim" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource NeutralTextSecondaryBrush}"/>
+                                    <TextBlock Text="Ketua Tim" FontSize="12" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Salim Rusydi Cahyono, Lc" FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource NeutralTextSecondaryBrush}"/>
                                 </StackPanel>
 
                                 <StackPanel Grid.Row="1" Grid.Column="2" Spacing="2">
-                                    <TextBlock Text="Muhammad Hilman Hirzi, S.Ag., M.Ag." FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"/>
-                                    <TextBlock Text="Sekretaris Tim" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource NeutralTextSecondaryBrush}"/>
+                                    <TextBlock Text="Sekretaris Tim" FontSize="12" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                    <TextBlock Text="Muhammad Hilman Hirzi, S.Ag., M.Ag." FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource NeutralTextSecondaryBrush}"/>
                                 </StackPanel>
 
                             </Grid>
