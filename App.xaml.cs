@@ -61,6 +61,10 @@ public partial class App : Application
         services.AddSingleton<IQuranRepository, UnicodeRepository>();
         services.AddSingleton<ISymbolRepository, SymbolRepository>();
         services.AddSingleton<ITranslationRepository, TranslationRepository>();
+
+        //translitrasi 
+        services.AddSingleton<ITransliterationRepository, TransliterationRepository>();
+
         services.AddSingleton<BookmarkRepository>();
 
         //bookmark service

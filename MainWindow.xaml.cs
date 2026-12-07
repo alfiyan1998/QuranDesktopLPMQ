@@ -1175,27 +1175,54 @@ public sealed partial class MainWindow : Window
             // ============================================================
 
             var copyControl =
-                new CopyAyatDialog();
+    new CopyAyatDialog();
 
 
             // ============================================================
-            // BUAT CONTENT DIALOG
+            // TAMPILKAN DIALOG KUTIP (BARU: DALAM PERULANGAN)
+            //
+            // Jika dialog Kutip menyimpan sebuah pesan (misalnya batas
+            // 4 ayat untuk PowerPoint), tampilkan pesan itu sebagai dialog
+            // tersendiri, lalu buka Kutip lagi dengan pilihan yang sama.
             // ============================================================
 
-            var dialog =
-                new ContentDialog
+            while (true)
+            {
+                var dialog =
+                    new ContentDialog
+                    {
+                        Title = "",
+                        Content = copyControl,
+                        XamlRoot = Content.XamlRoot
+                    };
+
+                await dialog.ShowAsync();
+
+                // Lepas dari dialog lama supaya "copyControl" yang SAMA
+                // bisa dipasang lagi di dialog baru (pilihan tetap tersimpan).
+                dialog.Content = null;
+
+                if (!copyControl.TryTakePendingMessage(
+                        out string pendingTitle,
+                        out string pendingMessage))
                 {
-                    Title = "",
-                    Content = copyControl,
-                    XamlRoot = Content.XamlRoot
-                };
+                    break;   // tidak ada pesan: lanjut ke pemeriksaan hasil
+                }
 
+                // Pesan "Batas Pilihan" / validasi, dengan tombol OK.
+                var infoDialog =
+                    new ContentDialog
+                    {
+                        Title = pendingTitle,
+                        Content = pendingMessage,
+                        CloseButtonText = "OK",
+                        XamlRoot = Content.XamlRoot
+                    };
 
-            // ============================================================
-            // TAMPILKAN
-            // ============================================================
+                await infoDialog.ShowAsync();
 
-            await dialog.ShowAsync();
+                // Kembali ke awal perulangan: buka Kutip lagi.
+            }
 
 
             // ============================================================
@@ -1203,6 +1230,7 @@ public sealed partial class MainWindow : Window
             // ============================================================
 
             if (!copyControl.IsCopyConfirmed)
+                if (!copyControl.IsCopyConfirmed)
             {
                 Debug.WriteLine(
                     "[COPY] User membatalkan copy.");

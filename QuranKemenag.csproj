@@ -89,6 +89,10 @@
 		<Content Include="Assets\Fonts\*.ttf">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</Content>
+		<!-- Database transliterasi Latin (dari tim) -->
+		<Content Include="Database\Transliterasi.db">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</Content>
 		<!-- selesai -->
 		
 		<!-- Ensure the font file placed under Assets/Fonts is copied to output so FontFamily resource can load it at runtime. -->

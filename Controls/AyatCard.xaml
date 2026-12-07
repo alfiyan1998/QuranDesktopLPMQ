@@ -417,10 +417,38 @@
                  TRANSLITERASI
                  =========================================================== -->
 
-            <TextBlock
+            <!-- TRANSLITERASI LATIN (Row 1). Visibility diatur dari AyatCard.xaml.cs -->
+            <Border
+                x:Name="PART_TransliterationContainer"
                 Grid.Row="1"
-                Margin="0,18,0,0"
-                Visibility="Collapsed"/>
+                Margin="0,20,0,0"
+                Padding="20"
+                CornerRadius="10"
+                Background="{ThemeResource ControlAltFillColorSecondaryBrush}">
+
+                <StackPanel>
+
+                    <!--<TextBlock
+                        Text="Transliterasi"
+                        FontSize="15"
+                        FontWeight="SemiBold"
+                        Margin="0,0,0,10"/>-->
+
+                    <!-- {Binding Transliterasi} membaca properti Ayat.Transliterasi
+                         (Langkah 4). Ukuran font mengikuti ukuran terjemahan. -->
+                    <TextBlock
+                        x:Name="PART_Transliteration"
+                        Text="{Binding Transliterasi}"
+                        FontSize="{Binding TransliterationFontSize, ElementName=Root}"
+                        FontStyle="Italic"
+                        LineHeight="30"
+                        TextWrapping="Wrap"
+                        TextAlignment="Left"
+                        HorizontalAlignment="Stretch"/>
+
+                </StackPanel>
+
+            </Border>
 
 
             <!-- ===========================================================

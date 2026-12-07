@@ -98,8 +98,59 @@
 
                         </StackPanel>
 
+                                <!-- ===========================================================
+                             TRANSLITERASI (baru)
+                             Saklar untuk menampilkan/menyembunyikan kotak transliterasi
+                             Latin pada setiap kartu ayat. Pola sama dengan "Terjemahan".
+                             =========================================================== -->
 
-                        <!-- Terjemahan + Catatan Kaki -->
+                                <StackPanel Spacing="4">
+
+                                    <Grid>
+
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel
+                                    Grid.Column="0"
+                                    Spacing="2">
+
+                                            <!-- GANTI #1: judul yang terlihat di panel -->
+                                            <TextBlock
+                                        Text="Transliterasi"
+                                        FontWeight="SemiBold"
+                                        TextWrapping="Wrap" />
+
+                                            <TextBlock
+                                        Style="{StaticResource SubtleTextStyle}"
+                                        TextWrapping="Wrap" />
+
+                                        </StackPanel>
+
+                                        <!-- GANTI #2: ShowTranslation -> ShowTransliteration
+                                     (properti di MainViewModel, Langkah 5).
+                                     Mode=TwoWay: saklar mengubah properti, dan sebaliknya.
+                                     IsEnabled=IsAyatView: sama dengan saklar lain,
+                                     hanya aktif saat tampilan per ayat. -->
+                                        <ToggleSwitch
+                                    Grid.Column="1"
+                                    IsOn="{Binding ShowTransliteration, Mode=TwoWay}"
+                                    IsEnabled="{Binding IsAyatView}"
+                                    OnContent=""
+                                    OffContent=""
+                                    MinWidth="0"
+                                    Margin="12,-6,0,0"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Top" />
+
+                                    </Grid>
+
+                                </StackPanel>
+
+
+                                <!-- Terjemahan + Catatan Kaki -->
 
                         <StackPanel Spacing="4">
 
@@ -240,11 +291,60 @@
 
                         </StackPanel>
 
-                        <!-- =====================================================
+                                        <!-- =====================================================
+                             UKURAN TEKS TRANSLITERASI (baru)
+                             Pola sama dengan slider Terjemahan. Berada di dalam
+                             SizeSettingsPanel, jadi otomatis hanya muncul
+                             saat Preset = Manual.
+                             ===================================================== -->
+
+                                        <StackPanel
+                            Spacing="8"
+                            Margin="0,4,0,0">
+
+                                            <TextBlock
+                                Text="Ukuran Teks Transliterasi"
+                                FontWeight="SemiBold" />
+
+                                            <Grid>
+
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <!-- Rentang 14-28 sama dengan slider Terjemahan.
+                                     Value di-binding dua arah ke
+                                     MainViewModel.TransliterationFontSize. -->
+                                                <Slider
+                                    Grid.Column="0"
+                                    Minimum="14"
+                                    Maximum="28"
+                                    Value="{Binding TransliterationFontSize, Mode=TwoWay}"
+                                    IsEnabled="{Binding IsTransliterationSizeEnabled}"
+                                    StepFrequency="1"
+                                    HorizontalAlignment="Stretch"
+                                    VerticalAlignment="Center" />
+
+                                                <!-- Angka ukuran di sebelah kanan slider -->
+                                                <TextBlock
+                                    Grid.Column="1"
+                                    Text="{Binding TransliterationFontSize, Mode=OneWay}"
+                                    Width="42"
+                                    Margin="10,0,0,0"
+                                    HorizontalTextAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    FontWeight="SemiBold" />
+
+                                            </Grid>
+
+                                        </StackPanel>
+
+                                        <!-- =====================================================
  UKURAN TEKS TERJEMAHAN
  ===================================================== -->
 
-                        <StackPanel
+                                        <StackPanel
 Spacing="8"
 Margin="0,4,0,0">
 
@@ -264,7 +364,7 @@ Margin="0,4,0,0">
         Minimum="14"
         Maximum="28"
         Value="{Binding TranslationFontSize, Mode=TwoWay}"
-        IsEnabled="{Binding IsAyatView}"
+        IsEnabled="{Binding IsTranslationSizeEnabled}"
         StepFrequency="1"
         HorizontalAlignment="Stretch"
         VerticalAlignment="Center" />
@@ -312,7 +412,7 @@ Margin="0,4,0,0">
             Minimum="16"
             Maximum="32"
             Value="{Binding IsyaratFontSize, Mode=TwoWay}"
-            IsEnabled="{Binding IsAyatView}"
+            IsEnabled="{Binding IsIsyaratSizeEnabled}"
             StepFrequency="1"
             HorizontalAlignment="Stretch"
             VerticalAlignment="Center" />

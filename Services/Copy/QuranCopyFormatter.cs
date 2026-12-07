@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;   // BARU: untuk mencari penanda catatan kaki "N)"
 
 namespace QuranKemenag.Services.Copy;
 
@@ -117,16 +118,29 @@ public sealed class QuranCopyFormatter
             first = false;
         }
 
+        if (o.IncludeSignLanguage)
+        {
+            list.Add(CloneOptions(o, false, false, true, o.AddSurahAyah && first));
+            first = false;
+        }
+
+        // BARU: Transliterasi (Latin) berada SETELAH Arab dan SEBELUM
+        // Terjemahan, sama dengan urutan di layar baca.
+        if (o.IncludeTransliteration)
+        {
+            list.Add(CloneOptions(
+                o, false, false, false, o.AddSurahAyah && first,
+                transliteration: true));
+            first = false;
+        }
+
         if (o.IncludeTranslation)
         {
             list.Add(CloneOptions(o, false, true, false, o.AddSurahAyah && first));
             first = false;
         }
 
-        if (o.IncludeSignLanguage)
-        {
-            list.Add(CloneOptions(o, false, false, true, o.AddSurahAyah && first));
-        }
+        
 
         return list;
     }
@@ -136,13 +150,20 @@ public sealed class QuranCopyFormatter
         bool arabic,
         bool translation,
         bool signLanguage,
-        bool surahAyah)
+        bool surahAyah,
+
+         // BARU: dulu nilai ini disalin dari "o", akibatnya transliterasi
+         // ikut muncul di SETIAP bagian. Sekarang hanya bagian yang
+         // memintanya (transliteration: true) yang menyalakan.
+        bool transliteration = false)
     {
         return new CopyOptions
         {
             IncludeArabic = arabic,
             IncludeTranslation = translation,
-            IncludeTransliteration = o.IncludeTransliteration,
+            // BARU: pakai parameter "transliteration", bukan disalin dari "o".
+            // Hanya bagian Transliterasi yang memanggil dengan nilai true.
+            IncludeTransliteration = transliteration,
             IncludeSignLanguage = signLanguage,
             ArabicFont = o.ArabicFont,
             AddParentheses = o.AddParentheses,
@@ -214,7 +235,9 @@ public sealed class QuranCopyFormatter
                     options.IncludeArabic,
                     options.IncludeTranslation,
                     options.IncludeSignLanguage,
-                    false);
+                    false,
+                    // BARU: transliterasi ikut pada mode selang-seling.
+                    transliteration: options.IncludeTransliteration);
 
             // CloneOptions mematikan selang-seling, nyalakan lagi.
             alternateOptions.AlternateContent = true;
@@ -237,27 +260,41 @@ public sealed class QuranCopyFormatter
         // dan antar bagian jelas. Header "[Nama Surah]" tidak dipakai lagi.
         bool addLabels = options.AddSurahAyah;
 
-        foreach (var sectionOptions in BuildSectionOptions(options))
+        // BARU: susunan PER SURAH dulu, baru per bagian.
+        // Dulu: perulangan luar = bagian (Arab, Isyarat, ...) dan perulangan
+        // dalam = surah, sehingga semua surah menyatu di tiap bagian.
+        // Sekarang: perulangan luar = surah, perulangan dalam = bagian,
+        // jadi tiap surah tampil lengkap sendiri (Arab, Isyarat,
+        // Transliterasi, Terjemahan) lalu surah berikutnya.
+        var sectionList = BuildSectionOptions(options);
+
+        foreach (var surahGroup in GroupBySurah(ayats))
         {
-            // Label ditangani per surah di bawah, bukan per ayat.
-            sectionOptions.AddSurahAyah = false;
+            foreach (var sectionOptions in sectionList)
+            {
+                // Label ditangani per surah di bawah, bukan per ayat.
+                sectionOptions.AddSurahAyah = false;
 
-            // Bagian yang hanya berisi Arab disambung dalam satu paragraf
-            // per surah (gaya mushaf). Terjemahan dan isyarat tetap per ayat,
-            // tetapi dikelompokkan per surah.
-            bool arabicOnlySection =
-                sectionOptions.IncludeArabic &&
-                !sectionOptions.IncludeTranslation &&
-                !sectionOptions.IncludeSignLanguage;
+                // Bagian yang hanya berisi Arab disambung dalam satu paragraf
+                // per surah (gaya mushaf). Terjemahan dan isyarat tetap per
+                // ayat.
+                bool arabicOnlySection =
+                    sectionOptions.IncludeArabic &&
+                    !sectionOptions.IncludeTranslation &&
+                    !sectionOptions.IncludeTransliteration &&
+                    !sectionOptions.IncludeSignLanguage;
 
-            var section = arabicOnlySection
-                ? FormatBlocksArabicInline(ayats, sectionOptions, surahNames, addLabels)
-                : FormatBlocksBySurah(ayats, sectionOptions, surahNames, addLabels);
+                // "surahGroup" berisi ayat SATU surah saja.
+                var section = arabicOnlySection
+                    ? FormatBlocksArabicInline(surahGroup, sectionOptions, surahNames, addLabels)
+                    : FormatBlocksBySurah(surahGroup, sectionOptions, surahNames, addLabels);
 
-            foreach (var block in section.Blocks)
-                result.Blocks.Add(block);
+                foreach (var block in section.Blocks)
+                    result.Blocks.Add(block);
+            }
         }
-        return result;         
+
+        return result;
     }
 
 
@@ -504,6 +541,11 @@ public sealed class QuranCopyFormatter
             options.IncludeTranslation &&
             !string.IsNullOrWhiteSpace(ayat.Terjemahan);
 
+        // BARU: ada transliterasi jika dicentang DAN datanya tidak kosong.
+        bool hasTransliteration =
+            options.IncludeTransliteration &&
+            !string.IsNullOrWhiteSpace(ayat.Transliterasi);
+
         bool hasSignLanguage =
             options.IncludeSignLanguage &&
             !string.IsNullOrWhiteSpace(ayat.Isyarat);
@@ -519,6 +561,7 @@ public sealed class QuranCopyFormatter
                 ayat,
                 options,
                 hasArabic,
+                hasTransliteration,   // BARU
                 hasTranslation,
                 hasSignLanguage,
                 surahNames);
@@ -552,19 +595,56 @@ public sealed class QuranCopyFormatter
         }
 
         // ---------------------------------------------------------
+        // BAHASA ISYARAT
+        // ---------------------------------------------------------
+
+        if (hasSignLanguage)
+        {
+            result.Blocks.Add(
+                new CopyBlock
+                {
+                    Text = ayat.Isyarat.Trim(),
+
+                    Type = CopyBlockType.SignLanguage,
+
+                    FontFamily = "LPMQ MSI ISYARAT",
+
+                    FontSize = 18,
+
+                    IsRightToLeft = false
+                });
+        }
+
+
+        // ---------------------------------------------------------
+        // TRANSLITERASI (BARU)
+        // Latin, kiri ke kanan, tepat di bawah Arab.
+        // ---------------------------------------------------------
+
+        if (hasTransliteration)
+        {
+            result.Blocks.Add(
+                BuildTransliterationBlock(ayat));
+        }
+
+        // ---------------------------------------------------------
         // TERJEMAHAN
         // ---------------------------------------------------------
 
         if (hasTranslation)
         {
             result.Blocks.Add(
-                new CopyBlock
-                {
-                    Text = ayat.Terjemahan.Trim(),
+                                new CopyBlock
+                                {
+                                    // BARU: penanda catatan kaki jadi superskrip.
+                                    Text = BuildTranslationText(ayat),
 
-                    Type = CopyBlockType.Translation,
+                                    // BARU: nomor ayat untuk kolom kiri (Word/PowerPoint).
+                                    Marker = ayat.AyatNumber.ToString(),
 
-                    FontFamily = null,
+                                    Type = CopyBlockType.Translation,
+
+                                    FontFamily = null,
 
                     FontSize = 11,
 
@@ -590,26 +670,7 @@ public sealed class QuranCopyFormatter
             }
         }
 
-        // ---------------------------------------------------------
-        // BAHASA ISYARAT
-        // ---------------------------------------------------------
-
-        if (hasSignLanguage)
-        {
-            result.Blocks.Add(
-                new CopyBlock
-                {
-                    Text = ayat.Isyarat.Trim(),
-
-                    Type = CopyBlockType.SignLanguage,
-
-                    FontFamily = "LPMQ-ISYARAT",
-
-                    FontSize = 18,
-
-                    IsRightToLeft = false
-                });
-        }
+        
 
         // ---------------------------------------------------------
         // SURAH : AYAT
@@ -694,6 +755,11 @@ public sealed class QuranCopyFormatter
             options.IncludeTranslation &&
             !string.IsNullOrWhiteSpace(ayat.Terjemahan);
 
+        // BARU: ada transliterasi jika dicentang DAN datanya tidak kosong.
+        bool hasTransliteration =
+            options.IncludeTransliteration &&
+            !string.IsNullOrWhiteSpace(ayat.Transliterasi);
+
         bool hasSignLanguage =
             options.IncludeSignLanguage &&
             !string.IsNullOrWhiteSpace(ayat.Isyarat);
@@ -709,6 +775,7 @@ public sealed class QuranCopyFormatter
                 ayat,
                 options,
                 hasArabic,
+                hasTransliteration,   // BARU:
                 hasTranslation,
                 hasSignLanguage,
                 surahNames);
@@ -727,6 +794,14 @@ public sealed class QuranCopyFormatter
                 options);
 
             output.AppendLine(arabic);
+        }
+
+        // BARU: transliterasi tepat di bawah Arab.
+        if (hasTransliteration)
+        {
+            AppendTransliteration(
+                output,
+                ayat);
         }
 
         if (hasTranslation)
@@ -805,6 +880,111 @@ public sealed class QuranCopyFormatter
         return text;
     }
 
+
+    // =============================================================
+    // TEKS TERJEMAHAN DENGAN PENANDA CATATAN KAKI SUPERSKRIP (BARU)
+    //
+    // Di database, penanda catatan kaki berbentuk "N)" di dalam kalimat
+    // (contoh: "Tuhan 1) semesta alam"). Di hasil kutipan, penanda itu
+    // diubah menjadi angka superskrip (contoh: "Tuhan¹ semesta alam").
+    //
+    // Hanya nomor yang MEMANG ada di daftar catatan kaki ayat itu yang
+    // diubah, jadi angka lain (misalnya rujukan "QS 3: 7)") tidak ikut.
+    // Memakai karakter superskrip Unicode supaya berlaku di semua tujuan
+    // (Word, PowerPoint, Salin) tanpa pemformatan khusus.
+    // =============================================================
+
+    private static readonly Regex FootnoteMarkerRegex =
+        new(@" ?(\d+)\)", RegexOptions.Compiled);
+
+    private static readonly Regex FootnoteLineRegex =
+        new(@"^\s*(\d+)\)", RegexOptions.Compiled);
+
+    private static string BuildTranslationText(Ayat ayat)
+    {
+        string text = ayat.Terjemahan.Trim();
+
+        if (string.IsNullOrWhiteSpace(ayat.TextFn))
+            return text;
+
+        // Kumpulkan nomor catatan kaki dari awal tiap baris TextFn
+        // (baris dipisah newline), contoh: "1) Allah Swt. ..." -> "1".
+        var numbers = new HashSet<string>();
+
+        foreach (var line in ayat.TextFn.Split('\n'))
+        {
+            var match = FootnoteLineRegex.Match(line);
+
+            if (match.Success)
+                numbers.Add(match.Groups[1].Value);
+        }
+
+        if (numbers.Count == 0)
+            return text;
+
+        // " 1)" atau "1)" -> "¹" (spasi sebelum penanda ikut dibuang).
+        return FootnoteMarkerRegex.Replace(
+            text,
+            m => numbers.Contains(m.Groups[1].Value)
+                ? ToSuperscript(m.Groups[1].Value)
+                : m.Value);
+    }
+
+    private static string ToSuperscript(string digits)
+    {
+        // Indeks 0..9 = karakter superskrip untuk angka 0..9.
+        const string map =
+            "\u2070\u00B9\u00B2\u00B3\u2074\u2075\u2076\u2077\u2078\u2079";
+
+        var sb = new StringBuilder(digits.Length);
+
+        foreach (char c in digits)
+            sb.Append(c is >= '0' and <= '9' ? map[c - '0'] : c);
+
+        return sb.ToString();
+    }
+
+    // =============================================================
+    // TRANSLITERASI (BARU)
+    //
+    // Transliterasi = tulisan Latin dari bacaan Arab, contoh:
+    // "Al-ḥamdu lillāhi rabbil-‘ālamīn(a)."
+    // Data dari Ayat.Transliterasi (diisi QuranCopyService).
+    //
+    // Font sengaja NULL: Word/PowerPoint memakai font isi dokumen
+    // (sama seperti terjemahan), jadi tidak terpengaruh pilihan font
+    // Arab Unicode / Handwritten.
+    // =============================================================
+
+    private static CopyBlock BuildTransliterationBlock(Ayat ayat)
+    {
+        return new CopyBlock
+        {
+            Text = ayat.Transliterasi.Trim(),
+
+            Type = CopyBlockType.Transliteration,
+
+            FontFamily = null,
+
+            FontSize = 11,
+
+            IsRightToLeft = false
+        };
+    }
+
+    // BARU: versi TEKS BIASA dari transliterasi. Dipakai AppendAyat dan
+    // AppendAlternateContent. Dilewati bila datanya kosong.
+    private static void AppendTransliteration(
+        StringBuilder output,
+        Ayat ayat)
+    {
+        if (string.IsNullOrWhiteSpace(ayat.Transliterasi))
+            return;
+
+        output.AppendLine(
+            ayat.Transliterasi.Trim());
+    }
+
     // =============================================================
     // TERJEMAHAN
     // =============================================================
@@ -859,6 +1039,7 @@ public sealed class QuranCopyFormatter
         Ayat ayat,
         CopyOptions options,
         bool hasArabic,
+        bool hasTransliteration,   // BARU
         bool hasTranslation,
         bool hasSignLanguage,
         IReadOnlyDictionary<int, string>? surahNames)
@@ -869,6 +1050,30 @@ public sealed class QuranCopyFormatter
                 BuildArabicText(
                     ayat,
                     options));
+
+            output.AppendLine();
+        }
+
+        // ---------------------------------------------------------
+        // Bahasa Isyarat
+        // ---------------------------------------------------------
+
+        if (hasSignLanguage)
+        {
+            AppendSignLanguage(
+                output,
+                ayat);
+        }
+
+        // ---------------------------------------------------------
+        // Transliterasi (BARU)
+        // ---------------------------------------------------------
+
+        if (hasTransliteration)
+        {
+            AppendTransliteration(
+                output,
+                ayat);
 
             output.AppendLine();
         }
@@ -995,6 +1200,7 @@ public sealed class QuranCopyFormatter
     Ayat ayat,
     CopyOptions options,
     bool hasArabic,
+    bool hasTransliteration,   // BARU
     bool hasTranslation,
     bool hasSignLanguage,
     IReadOnlyDictionary<int, string>? surahNames)
@@ -1025,19 +1231,54 @@ public sealed class QuranCopyFormatter
         }
 
         // ---------------------------------------------------------
+        // Bahasa Isyarat
+        // ---------------------------------------------------------
+
+        if (hasSignLanguage)
+        {
+            result.Blocks.Add(
+                new CopyBlock
+                {
+                    Text = ayat.Isyarat.Trim(),
+
+                    Type = CopyBlockType.SignLanguage,
+
+                    FontFamily = "LPMQ MSI ISYARAT",
+
+                    FontSize = 18,
+
+                    IsRightToLeft = false
+                });
+        }
+
+        // ---------------------------------------------------------
+        // Transliterasi (BARU)
+        // ---------------------------------------------------------
+
+        if (hasTransliteration)
+        {
+            result.Blocks.Add(
+                BuildTransliterationBlock(ayat));
+        }
+
+        // ---------------------------------------------------------
         // Terjemahan
         // ---------------------------------------------------------
 
         if (hasTranslation)
         {
             result.Blocks.Add(
-                new CopyBlock
-                {
-                    Text = ayat.Terjemahan.Trim(),
+                                new CopyBlock
+                                {
+                                    // BARU: penanda catatan kaki jadi superskrip.
+                                    Text = BuildTranslationText(ayat),
 
-                    Type = CopyBlockType.Translation,
+                                    // BARU: nomor ayat untuk kolom kiri (Word/PowerPoint).
+                                    Marker = ayat.AyatNumber.ToString(),
 
-                    FontSize = 11,
+                                    Type = CopyBlockType.Translation,
+
+                                    FontSize = 11,
 
                     IsRightToLeft = false
                 });
@@ -1058,26 +1299,7 @@ public sealed class QuranCopyFormatter
             }
         }
 
-        // ---------------------------------------------------------
-        // Bahasa Isyarat
-        // ---------------------------------------------------------
-
-        if (hasSignLanguage)
-        {
-            result.Blocks.Add(
-                new CopyBlock
-                {
-                    Text = ayat.Isyarat.Trim(),
-
-                    Type = CopyBlockType.SignLanguage,
-
-                    FontFamily = "LPMQ-ISYARAT",
-
-                    FontSize = 18,
-
-                    IsRightToLeft = false
-                });
-        }
+        
 
         // ---------------------------------------------------------
         // Surah : Ayat

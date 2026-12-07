@@ -259,6 +259,20 @@ public sealed partial class AyatCard : UserControl
                 true,
                 OnDisplayOptionChanged));
 
+    // SHOW TRANSLITERASI: true = kotak transliterasi Latin ditampilkan.
+    public static readonly DependencyProperty ShowTransliterationProperty =
+        DependencyProperty.Register(
+            nameof(ShowTransliteration),
+            typeof(bool),
+            typeof(AyatCard),
+            new PropertyMetadata(true, OnDisplayOptionChanged));
+
+    public bool ShowTransliteration
+    {
+        get => (bool)GetValue(ShowTransliterationProperty);
+        set => SetValue(ShowTransliterationProperty, value);
+    }
+
 
     public bool ShowTranslation
     {
@@ -268,6 +282,8 @@ public sealed partial class AyatCard : UserControl
             ShowTranslationProperty,
             value);
     }
+
+    
 
 
     // =========================================================
@@ -420,6 +436,25 @@ public sealed partial class AyatCard : UserControl
             value);
     }
 
+    // =========================================================
+    // TRANSLITERATION FONT SIZE (baru)
+    // Ukuran teks transliterasi Latin pada satu kartu ayat.
+    // Diisi oleh ReaderView dari MainViewModel.TransliterationFontSize.
+    // =========================================================
+
+    public static readonly DependencyProperty TransliterationFontSizeProperty =
+        DependencyProperty.Register(
+            nameof(TransliterationFontSize),
+            typeof(double),
+            typeof(AyatCard),
+            new PropertyMetadata(18.0));   // nilai awal = 18
+
+    public double TransliterationFontSize
+    {
+        get => (double)GetValue(TransliterationFontSizeProperty);
+        set => SetValue(TransliterationFontSizeProperty, value);
+    }
+
 
     // =========================================================
     // ISYARAT FONT SIZE
@@ -531,12 +566,26 @@ public sealed partial class AyatCard : UserControl
     }
 
 
+
+
     // =========================================================
     // UPDATE VISIBILITY
     // =========================================================
 
     private void UpdateTranslationVisibility(Ayat ayat)
     {
+
+        // =====================================================
+        // TRANSLITERASI (baru)
+        // Tampil hanya jika saklar ON dan datanya tidak kosong.
+        // =====================================================
+
+        PART_TransliterationContainer.Visibility =
+            ShowTransliteration &&
+            !string.IsNullOrWhiteSpace(
+                ayat.Transliterasi)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
         // =====================================================
         // TERJEMAHAN
         // =====================================================
@@ -1477,26 +1526,38 @@ public sealed partial class AyatCard : UserControl
     // Menampilkan petunjuk tempel di dekat tombol Salin.
     private void ShowCopyTip()
     {
-        // Isi petunjuk.
+        // Isi petunjuk: Word dan PowerPoint punya cara yang berbeda.
+        //
+        // Word: pengaturan SEKALI di Options, setelah itu Ctrl+V langsung
+        //       menjaga font (bawaan Word terbaru adalah Merge Formatting).
+        // PowerPoint: tidak punya pengaturan bawaan yang setara, jadi
+        //       tombol cepat setelah menempel: Ctrl, lalu K.
         var tip = new Flyout
         {
             Content = new TextBlock
             {
                 Text =
-                    "Tersalin. Saat menempel di Microsoft Word / Microsoft PowerPoint, " +
-                    "klik ikon (Ctrl) lalu pilih " +
-                    "\"Keep Source Formatting\" agar font ikut.",
+                    "Tersalin. Tempel dengan Ctrl+V.\n\n" +
+                    "Word: agar font langsung ikut, atur sekali di " +
+                    "File > Options > Advanced > Cut, copy, and paste > " +
+                    "\"Pasting from other programs\" > Keep Source Formatting.\n\n" +
+                    // Sengaja TIDAK memakai pintasan "Ctrl lalu K": Ctrl+K di
+                    // Office adalah Insert Hyperlink (mudah salah tekan).
+                    "PowerPoint: setelah Ctrl+V, klik ikon (Ctrl) kecil di " +
+                    "dekat teks yang ditempel, lalu pilih " +
+                    "Keep Source Formatting.",
                 TextWrapping = TextWrapping.Wrap,
-                MaxWidth = 260
+                MaxWidth = 340   // BARU: sedikit lebih lebar (dulu 260)
             }
         };
 
         // Tampilkan di dekat tombol Salin.
         tip.ShowAt(PART_CopyButton);
 
-        // Tutup otomatis setelah 4 detik.
+        // Tutup otomatis setelah 12 detik (dulu 4 detik, terlalu singkat
+        // untuk membaca petunjuk yang lebih panjang).
         var timer = DispatcherQueue.CreateTimer();
-        timer.Interval = TimeSpan.FromSeconds(4);
+        timer.Interval = TimeSpan.FromSeconds(15);
         timer.IsRepeating = false;
         timer.Tick += (_, _) => tip.Hide();
         timer.Start();
@@ -1524,6 +1585,12 @@ public sealed partial class AyatCard : UserControl
 
                 // Terjemahan ikut jika toggle "Terjemahan" menyala.
                 IncludeTranslation = ShowTranslation,
+
+                // BARU: Transliterasi ikut jika toggle "Transliterasi" menyala.
+                // ShowTransliteration diisi ReaderView (sama seperti
+                // ShowTranslation), dan data Ayat.Transliterasi sudah
+                // tersedia di kartu ini.
+                IncludeTransliteration = ShowTransliteration,
 
                 // Isyarat ikut jika toggle "Quran Isyarat" menyala.
                 IncludeSignLanguage = ShowIsyarat,
@@ -1663,12 +1730,19 @@ public sealed partial class AyatCard : UserControl
                 $"<p dir=\"{dir}\" style=\"text-align:{align}; " +
                 "margin:0 0 6pt 0;\">");
 
+            // BARU: transliterasi dicetak miring, blok lain tetap tegak.
+            string italic =
+                block.Type == CopyBlockType.Transliteration
+                    ? "font-style:italic; "
+                    : string.Empty;
+
             html.Append(
                 $"<span style=\"font-family:'{EscapeHtml(font)}'; " +
                 $"mso-ascii-font-family:'{EscapeHtml(font)}'; " +
                 $"mso-hansi-font-family:'{EscapeHtml(font)}'; " +
                 $"mso-bidi-font-family:'{EscapeHtml(font)}'; " +
                 $"mso-fareast-font-family:'{EscapeHtml(font)}'; " +
+                italic +
                 $"font-size:{size}pt; mso-bidi-font-size:{size}pt;\">");
 
             html.Append(EscapeHtml(text));

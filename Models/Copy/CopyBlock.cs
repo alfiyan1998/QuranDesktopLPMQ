@@ -29,6 +29,13 @@ public sealed class CopyBlock
     public bool IsRightToLeft { get; set; }
 
     /// <summary>
+    /// BARU: penanda di kolom kiri blok (saat ini: nomor ayat pada blok
+    /// Terjemahan). Dipakai Word/PowerPoint; jenis salinan lain
+    /// (misalnya tombol Salin) mengabaikannya.
+    /// </summary>
+    public string? Marker { get; set; }
+
+    /// <summary>
     /// True = blok ini DISAMBUNG ke blok berikutnya dalam paragraf yang
     /// sama (hanya dipisah spasi, tanpa paragraf baru).
     /// Dipakai agar ayat-ayat Arab tampil mengalir dalam satu paragraf

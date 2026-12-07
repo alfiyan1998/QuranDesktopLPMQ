@@ -31,7 +31,7 @@
                 <!-- Nomor surah dalam angka Arab; Width tetap agar nama rata kiri -->
                 <TextBlock
                     Width="34"
-                    Text="{Binding Id, Converter={StaticResource ArabicNumberConverter}}"
+                    Text="{Binding Id}"
                     Foreground="{StaticResource NeutralTextPrimaryBrush}"
                     FontWeight="SemiBold"
                     TextAlignment="Right"
@@ -123,6 +123,7 @@
 
             <!-- Nama Arab Surah (di sebelah kanan ComboBox) -->
             <TextBlock Grid.Column="3"
+                       Visibility="Collapsed"
                        VerticalAlignment="Center"
                        Margin="4,0"
                        FontFamily="ms-appx:///Assets/Fonts/LPMQ IsepMisbah.ttf#LPMQ Isep Misbah"

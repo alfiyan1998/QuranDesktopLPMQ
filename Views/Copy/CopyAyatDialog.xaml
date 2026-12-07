@@ -252,8 +252,7 @@
 
                         <CheckBox
                             x:Name="TransliterationCheckBox"
-                            Content="Transliterasi"
-                            Visibility="Collapsed"/>
+                            Content="Transliterasi"/>
 
 
                         <CheckBox

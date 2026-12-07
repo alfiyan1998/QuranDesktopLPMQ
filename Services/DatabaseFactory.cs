@@ -32,6 +32,9 @@ public sealed class DatabaseFactory
         // Keep filenames exact as they exist on disk (do not append/change names).
         string fileName = type switch
         {
+            //database transliterasi
+            DatabaseType.Transliteration => "Transliterasi.db",
+
             DatabaseType.QuranKemenag => "quran.kemenag",
             //DatabaseType.Handwritten => "quran_handwritten.db",
             // Symbol database used for rendering/metadata (msi_simbol.db)

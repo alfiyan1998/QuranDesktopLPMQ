@@ -39,8 +39,11 @@ public enum DatabaseType
         /// </summary>
     MushafLayout,
 
-        /// <summary>
-        /// Database untuk menyimpan data Bookmark pengguna.
-        /// </summary>
+    /// <summary>Database transliterasi Latin (Transliterasi.db).</summary>
+    Transliteration,
+
+    /// <summary>
+    /// Database untuk menyimpan data Bookmark pengguna.
+    /// </summary>
     Bookmark
 }

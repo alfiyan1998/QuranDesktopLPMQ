@@ -44,6 +44,9 @@ public sealed partial class MainViewModel : ViewModelBase
 
     private readonly ITranslationRepository _translationRepository;
 
+    //transliteration.db
+    private readonly ITransliterationRepository _transliterationRepository;
+
     private readonly ReaderContext _readerContext;
 
     private readonly ILogService _logService;
@@ -371,12 +374,22 @@ public sealed partial class MainViewModel : ViewModelBase
     /// Menentukan apakah terjemahan ditampilkan.
     /// </summary>
     [ObservableProperty]
+    // BARU: saat saklar berubah, slider ukuran translation ikut diperbarui.
+    [NotifyPropertyChangedFor(nameof(IsTranslationSizeEnabled))]
     private bool showTranslation = true;
+
+    /// <summary>Menentukan apakah transliterasi Latin ditampilkan.</summary>
+    [ObservableProperty]
+    // BARU: saat saklar berubah, slider ukuran transliterasi ikut diperbarui.
+    [NotifyPropertyChangedFor(nameof(IsTransliterationSizeEnabled))]
+    private bool showTransliteration = true;
 
     /// <summary>
     /// Menentukan apakah Bahasa Isyarat ditampilkan.
     /// </summary>
     [ObservableProperty]
+    // BARU: saat saklar berubah, slider ukuran isyarat ikut diperbarui.
+    [NotifyPropertyChangedFor(nameof(IsIsyaratSizeEnabled))]
     private bool showIsyarat = true;
 
     /// <summary>
@@ -390,6 +403,10 @@ public sealed partial class MainViewModel : ViewModelBase
     /// </summary>
     [ObservableProperty]
     private double translationFontSize = 18;
+
+    /// </summary>
+    [ObservableProperty]
+    private double transliterationFontSize = 18;
 
     /// <summary>
     /// Ukuran font Bahasa Isyarat.
@@ -536,6 +553,7 @@ public sealed partial class MainViewModel : ViewModelBase
             case "Standar":
                 ArabicFontSize = 42;
                 TranslationFontSize = 18;
+                TransliterationFontSize = 18;
                 IsyaratFontSize = 22;
                 break;
 
@@ -565,7 +583,23 @@ public sealed partial class MainViewModel : ViewModelBase
     /// True jika tampilan menggunakan daftar ayat.
     /// </summary>
     public bool IsAyatView =>
-        DisplayViewMode == QuranDisplayMode.Ayat;
+    DisplayViewMode == QuranDisplayMode.Ayat;
+
+    // ==========================================================
+    // SLIDER UKURAN TEKS: AKTIF HANYA JIKA SAKLARNYA MENYALA (BARU)
+    //
+    // Slider ukuran aktif hanya bila:
+    //   1) tampilan sedang Mode Ayat (IsAyatView), DAN
+    //   2) saklar konten yang bersangkutan menyala.
+    // Kalau saklar dimatikan, slider-nya ikut nonaktif (abu-abu)
+    // karena konten itu memang tidak tampil.
+    // ==========================================================
+
+    public bool IsTranslationSizeEnabled => IsAyatView && ShowTranslation;
+
+    public bool IsTransliterationSizeEnabled => IsAyatView && ShowTransliteration;
+
+    public bool IsIsyaratSizeEnabled => IsAyatView && ShowIsyarat;
 
     /// <summary>
     /// Dipanggil otomatis oleh CommunityToolkit
@@ -582,6 +616,11 @@ public sealed partial class MainViewModel : ViewModelBase
 
         OnPropertyChanged(nameof(IsPageView));
         OnPropertyChanged(nameof(IsAyatView));
+
+        // BARU: slider ukuran ikut mengikuti perubahan mode tampilan.
+        OnPropertyChanged(nameof(IsTranslationSizeEnabled));
+        OnPropertyChanged(nameof(IsTransliterationSizeEnabled));
+        OnPropertyChanged(nameof(IsIsyaratSizeEnabled));
 
         Debug.WriteLine(
             $"[DISPLAY MODE] Mode = {value}");
@@ -740,7 +779,9 @@ public sealed partial class MainViewModel : ViewModelBase
         ReaderContext readerContext,
         ILogService logService,
         ITranslationRepository translationRepository,
-        IQuranPageService quranPageService)
+        IQuranPageService quranPageService,
+        // BARU: diisi otomatis oleh DI karena sudah didaftarkan di App.xaml.cs
+        ITransliterationRepository transliterationRepository)
     {
         _repository =
             repository
@@ -761,6 +802,14 @@ public sealed partial class MainViewModel : ViewModelBase
             translationRepository
             ?? throw new ArgumentNullException(
                 nameof(translationRepository));
+
+        // BARU: pindahkan repository dari parameter ke field.
+        // Arti "?? throw ...": jika nilainya null (tidak diisi), langsung
+        // lempar error yang jelas, daripada aplikasi crash samar di tempat lain.
+        _transliterationRepository =
+            transliterationRepository
+            ?? throw new ArgumentNullException(
+                nameof(transliterationRepository));
 
         _quranPageService =
             quranPageService
@@ -1356,6 +1405,9 @@ public sealed partial class MainViewModel : ViewModelBase
                 list,
                 translations);
 
+            // BARU: isi Ayat.Transliterasi dari Transliterasi.db
+            await MergeTransliterationsAsync(list);
+
             if (requestId != _loadAyatRequestId)
                 return;
 
@@ -1410,6 +1462,37 @@ public sealed partial class MainViewModel : ViewModelBase
             }
         }
     }
+
+    /// <summary>
+    /// Mengisi Ayat.Transliterasi untuk semua ayat yang sedang dimuat.
+    /// Bekerja untuk 1 surah (Per Ayat) maupun lintas surah (Per Juz):
+    /// data diambil per surah, lalu dicocokkan dengan kunci (Surah, Ayat).
+    /// </summary>
+    private async Task MergeTransliterationsAsync(IReadOnlyList<Ayat> ayats)
+    {
+        if (ayats.Count == 0)
+            return;
+
+        var surahNumbers = ayats.Select(x => x.Surah).Distinct().ToList();
+
+        var results = await Task.WhenAll(
+            surahNumbers.Select(s => _transliterationRepository.GetBySurahAsync(s)));
+
+        var map = new Dictionary<(int Surah, int Ayat), string>();
+        foreach (var list in results)
+            foreach (var t in list)
+                map[(t.Surah, t.Ayat)] = t.Teks;
+
+        foreach (var ayat in ayats)
+        {
+            // Jika tidak ada datanya, kosongkan agar tidak membawa nilai lama.
+            ayat.Transliterasi =
+                map.TryGetValue((ayat.Surah, ayat.AyatNumber), out var teks)
+                    ? teks
+                    : string.Empty;
+        }
+    }
+
 
     /// <summary>
     /// Menggabungkan translation dengan data ayat.
@@ -2829,6 +2912,7 @@ public sealed partial class MainViewModel : ViewModelBase
 
             //Load translation
             await MergeJuzTranslationsAsync(ayats);
+            await MergeTransliterationsAsync(ayats);   // BARU
 
             if (requestId != _loadAyatRequestId)
             {

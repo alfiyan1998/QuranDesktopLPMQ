@@ -3,6 +3,8 @@ using System;
 using System.Diagnostics;
 using System.Reflection.Metadata;
 using System.Runtime.InteropServices;
+using System.Text;                          // BARU: StringBuilder
+using System.Text.RegularExpressions;       // BARU: membaca "N)" di catatan kaki
 
 namespace QuranKemenag.Services.Copy;
 
@@ -367,11 +369,21 @@ public sealed class WordCopyService
     // INSERT COPY BLOCKS
     // ============================================================
 
-    
+
     private static void InsertCopyBlocks(
-        dynamic selection,
-        CopyResult result)
+    dynamic selection,
+    CopyResult result)
     {
+        // BARU: simpan nama font bawaan sebelum ada yang diketik, untuk
+        // mengembalikannya setelah blok terjemahan/catatan kaki (Arial).
+        string defaultFontName = string.Empty;
+
+        try { defaultFontName = (string)selection.Font.Name; }
+        catch { /* abaikan */ }
+
+        // BARU: lebar kolom nomor ayat, dihitung SEKALI untuk seluruh kutipan.
+        double translationIndent = GetTranslationIndent(result);
+
         foreach (CopyBlock block in result.Blocks)
         {
             if (string.IsNullOrWhiteSpace(block.Text))
@@ -390,6 +402,10 @@ public sealed class WordCopyService
 
             string textToInsert = block.Text;
 
+            // BARU: panjang nomor ayat di depan teks terjemahan (0 = tidak ada).
+            // Dipakai di bawah untuk mewarnai nomor ayat.
+            int markerLength = 0;
+
             // Handwritten: balik ke urutan logis + paksa kanan-ke-kiri,
             // supaya saat terpotong jadi 2 baris, awal ayat ada di atas.
             if (block.Type == CopyBlockType.Arabic &&
@@ -403,11 +419,26 @@ public sealed class WordCopyService
                 textToInsert = "\u202D" + block.Text + "\u202C";
             }
 
+            // BARU: terjemahan bernomor ayat dan catatan kaki.
+            if (block.Type == CopyBlockType.Translation &&
+                !string.IsNullOrEmpty(block.Marker))
+            {
+                // markerLength = jumlah ANGKA saja (yang ditebalkan);
+                // titik setelahnya tetap huruf biasa.
+                markerLength = block.Marker.Length;
+                textToInsert = block.Marker + ".\t" + block.Text;
+            }
+            else if (block.Type == CopyBlockType.Footnote)
+            {
+                // "1) isi" -> "1<TAB>isi", satu paragraf per catatan kaki.
+                textToInsert = BuildFootnoteText(block.Text);
+            }
+
             int start =
                 GetSelectionStart(selection);
 
             selection.TypeText(
-                textToInsert);
+                textToInsert); ;
 
             int end =
                 GetSelectionStart(selection);
@@ -424,30 +455,50 @@ public sealed class WordCopyService
 
                     break;
 
-                case CopyBlockType.Translation:
+                // BARU: transliterasi Latin. Sama seperti terjemahan
+                // (kiri ke kanan, rata kiri) tetapi dicetak miring.
+                case CopyBlockType.Transliteration:
 
-                    FormatTranslationRange(
+                    FormatTransliterationRange(
                         selection,
                         start,
                         end);
+
+                    break;
+
+                case CopyBlockType.Translation:
+
+                    // BARU: nomor ayat di kiri, teks rata kiri-kanan.
+                    FormatTranslationBlock(
+                        selection,
+                        start,
+                        end,
+                        markerLength,
+                        translationIndent);   // BARU
 
                     break;
 
                 case CopyBlockType.SignLanguage:
 
-                    FormatTranslationRange(
+                    // BARU: sebelumnya memakai FormatTranslationRange
+                    // sehingga font isyarat tidak pernah dipasang.
+                    FormatSignLanguageRange(
                         selection,
                         start,
-                        end);
+                        end,
+                        block);
 
                     break;
 
                 case CopyBlockType.Footnote:
 
-                    FormatTranslationRange(
+                    // BARU: kecil, abu-abu, menjorok, tepat di bawah ayatnya.
+                    FormatFootnoteBlock(
                         selection,
                         start,
-                        end);
+                        end,
+                        textToInsert,
+                        translationIndent);   // BARU
 
                     break;
 
@@ -472,6 +523,20 @@ public sealed class WordCopyService
                 selection.TypeText(" ");
             else
                 selection.TypeParagraph();
+
+            // BARU: setelah blok transliterasi (miring), matikan miring
+            // pada posisi kursor. Tanpa ini, paragraf baru mewarisi
+            // cetak miring sehingga ayat Arab / terjemahan berikutnya
+            // ikut miring.
+            // BARU: setelah blok yang memakai miring / warna / indentasi
+            // khusus, kembalikan format posisi kursor ke normal agar blok
+            // berikutnya (Arab, dll.) tidak ikut mewarisinya.
+            if (block.Type == CopyBlockType.Transliteration ||
+                block.Type == CopyBlockType.Translation ||
+                block.Type == CopyBlockType.Footnote)
+            {
+                ResetTypingFormat(selection, defaultFontName);
+            }
         }
     }
 
@@ -944,6 +1009,305 @@ public sealed class WordCopyService
         range.ParagraphFormat.SpaceAfter = 4;
 
         //range = null;
+    }
+
+    // BARU: font untuk Terjemahan dan Catatan Kaki. Ganti di sini
+    // kalau suatu saat ingin font lain.
+    private const string TranslationFontName = "Arial";
+
+    // ============================================================
+    // LEBAR KOLOM NOMOR AYAT (BARU)
+    //
+    // Dihitung dari nomor ayat TERPANJANG pada seluruh kutipan, supaya
+    // semua teks terjemahan mulai di posisi yang sama (1 angka = 1 ... 3 angka).
+    // Arial Tebal 11 pt: tiap angka kira-kira 6,3 pt, titik kira-kira 3,1 pt,
+    // lalu jarak ke teks 6 pt.  Hasil: 1 angka = 15,4 pt, 2 angka = 21,7 pt,
+    // 3 angka = 28 pt.
+    // ============================================================
+
+    private static double GetTranslationIndent(CopyResult result)
+    {
+        int maxDigits = 1;
+
+        foreach (CopyBlock b in result.Blocks)
+        {
+            if (b.Type == CopyBlockType.Translation &&
+                !string.IsNullOrEmpty(b.Marker) &&
+                b.Marker.Length > maxDigits)
+            {
+                maxDigits = b.Marker.Length;
+            }
+        }
+
+        return maxDigits * 6.3 + 3.1 + 6;
+    }
+
+    // ============================================================
+    // FORMAT TERJEMAHAN BERNOMOR AYAT (BARU)
+    //
+    // Susunan: [nomor ayat][TAB][teks terjemahan]
+    // Indentasi gantung 28 pt: baris kedua dan seterusnya sejajar
+    // dengan teks, bukan dengan nomor.
+    // ============================================================
+
+    private static void FormatTranslationBlock(
+        dynamic selection,
+        int start,
+        int end,
+        int markerLength,
+        double indent)            // BARU: lebar kolom nomor ayat (pt)
+    {
+        if (end <= start)
+            return;
+
+        dynamic range =
+            selection.Document.Range(
+                start,
+                end);
+
+        range.ParagraphFormat.ReadingOrder = 1;   // kiri ke kanan
+        range.ParagraphFormat.Alignment = 3;      // 3 = rata kiri-kanan (justify)
+
+        range.Font.Name = TranslationFontName;    // BARU: Arial
+        range.Font.Size = 11;
+        range.Font.Bold = 0;
+        range.Font.Italic = 0;
+        range.Font.Color = -16777216;             // otomatis (hitam))
+
+        range.ParagraphFormat.SpaceBefore = 6;
+        range.ParagraphFormat.SpaceAfter = 2;     // kecil: catatan kaki rapat di bawahnya
+
+        if (markerLength > 0)
+        {
+            // Indentasi gantung: nomor di tepi kiri, teks mulai di "indent".
+            range.ParagraphFormat.LeftIndent = indent;
+            range.ParagraphFormat.FirstLineIndent = -indent;
+
+            // Nomor ayat: huruf biasa (tidak tebal) + hitam (0 = wdColorBlack).
+            dynamic number =
+                selection.Document.Range(
+                    start,
+                    start + markerLength);
+
+            number.Font.Bold = 0;     // BARU: dulu -1 (tebal)
+            number.Font.Color = 0;
+        }
+    }
+
+    // ============================================================
+    // FORMAT CATATAN KAKI (BARU)
+    //
+    // Tiap catatan kaki satu paragraf: [nomor][TAB][isi].
+    // 9 pt, abu-abu tua (#4B5563), menjorok sejajar teks terjemahan.
+    // ============================================================
+
+    private static void FormatFootnoteBlock(
+        dynamic selection,
+        int start,
+        int end,
+        string typedText,
+        double translationIndent)   // BARU
+    {
+        if (end <= start)
+            return;
+
+        dynamic range =
+            selection.Document.Range(
+                start,
+                end);
+
+        range.ParagraphFormat.ReadingOrder = 1;
+        range.ParagraphFormat.Alignment = 3;
+
+        range.Font.Name = TranslationFontName;    // BARU: Arial
+        range.Font.Size = 9;
+        range.Font.Bold = 0;
+        range.Font.Italic = 0;
+        range.Font.Color = 0;               // abu-abu tua (teks)
+
+        // Lebar kolom nomor catatan kaki: dari nomor terpanjang di blok ini.
+        // Arial Tebal 9 pt: tiap angka kira-kira 5,2 pt + jarak 5 pt.
+        int digits = 1;
+
+        foreach (string line in typedText.Split('\r'))
+        {
+            int tab = line.IndexOf('\t');
+
+            if (tab > digits)
+                digits = tab;
+        }
+
+        double hang = digits * 5.2 + 5;
+
+        // Nomor catatan kaki mulai sejajar dengan teks terjemahan
+        // (translationIndent), isinya menjorok sebesar "hang".
+        range.ParagraphFormat.LeftIndent = translationIndent + hang;
+        range.ParagraphFormat.FirstLineIndent = -hang;
+
+        range.ParagraphFormat.SpaceBefore = 0;
+        range.ParagraphFormat.SpaceAfter = 2;
+
+        // Nomor catatan kaki tiap paragraf: huruf biasa + hitam
+        int offset = start;
+
+        foreach (string line in typedText.Split('\r'))
+        {
+            int tab = line.IndexOf('\t');
+
+            if (tab > 0)
+            {
+                dynamic number =
+                    selection.Document.Range(
+                        offset,
+                        offset + tab);
+
+                number.Font.Bold = 0;             // BARU: dulu -1 (tebal)
+                number.Font.Color = 0;            // hitam
+            }
+
+            offset += line.Length + 1;            // +1 = tanda paragraf (\r)
+        }
+    }
+
+    // "1) isi\n2) isi" -> "1<TAB>isi\r2<TAB>isi" (satu paragraf per catatan).
+    private static string BuildFootnoteText(string raw)
+    {
+        var lines =
+            raw.Replace("\r\n", "\n")
+               .Replace('\r', '\n')
+               .Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+        var sb = new StringBuilder();
+
+        for (int i = 0; i < lines.Length; i++)
+        {
+            string line = lines[i].Trim();
+
+            var match =
+                Regex.Match(
+                    line,
+                    @"^(\d+)\)\s*(.*)$",
+                    RegexOptions.Singleline);
+
+            if (i > 0)
+                sb.Append('\r');
+
+            // Tanpa nomor di depan: tulis apa adanya.
+            sb.Append(
+                match.Success
+                    ? match.Groups[1].Value + "\t" + match.Groups[2].Value
+                    : line);
+        }
+
+        return sb.ToString();
+    }
+
+    // Mengembalikan format posisi kursor ke normal setelah blok khusus.
+    private static void ResetTypingFormat(
+    dynamic selection,
+    string defaultFontName)
+    {
+        try
+        {
+            selection.Font.Bold = 0;
+            selection.Font.Italic = 0;
+            selection.Font.Color = -16777216;     // otomatis
+            selection.ParagraphFormat.LeftIndent = 0;
+            selection.ParagraphFormat.FirstLineIndent = 0;
+
+            // BARU: kembalikan font bawaan (bukan Arial).
+            if (!string.IsNullOrEmpty(defaultFontName))
+                selection.Font.Name = defaultFontName;
+        }
+        catch
+        {
+            // Abaikan: pemformatan tidak boleh membatalkan proses copy.
+        }
+    }
+
+    // ============================================================
+    // FORMAT BAHASA ISYARAT (BARU)
+    // Memasang font isyarat (block.FontFamily) ke teksnya. Huruf Arab
+    // dibaca Word memakai font "complex script" (NameBi), jadi Name
+    // dan NameBi harus sama-sama diisi, seperti FormatArabicBlock.
+    // ============================================================
+
+    private static void FormatSignLanguageRange(
+        dynamic selection,
+        int start,
+        int end,
+        CopyBlock block)
+    {
+        if (end <= start)
+            return;
+
+        dynamic range =
+            selection.Document.Range(
+                start,
+                end);
+
+        // Arah baca tetap kiri ke kanan supaya "kanan" berarti kanan secara
+        // visual (pada paragraf kanan ke kiri, kiri dan kanan bisa terbalik).
+        range.ParagraphFormat.ReadingOrder = 1;
+
+        // BARU: rata KANAN (2 = wdAlignParagraphRight), sama dengan posisi
+        // isyarat di kartu halaman baca. Dulu 0 (rata kiri).
+        range.ParagraphFormat.Alignment = 2;
+
+        // Font isyarat
+        if (!string.IsNullOrWhiteSpace(block.FontFamily))
+        {
+            range.Font.Name = block.FontFamily;
+
+            try { range.Font.NameBi = block.FontFamily; }
+            catch { /* abaikan jika Word tidak menyediakan NameBi */ }
+        }
+
+        // Ukuran (Size untuk Latin, SizeBi untuk huruf Arab)
+        double size = block.FontSize > 0 ? block.FontSize : 18;
+
+        range.Font.Size = size;
+
+        try { range.Font.SizeBi = size; }
+        catch { /* abaikan */ }
+
+        range.ParagraphFormat.SpaceBefore = 0;
+        range.ParagraphFormat.SpaceAfter = 4;
+    }
+
+
+    // ============================================================
+    // FORMAT TRANSLITERASI (BARU)
+    // Sama dengan FormatTranslationRange + cetak miring supaya
+    // mudah dibedakan dari terjemahan.
+    // ============================================================
+
+    private static void FormatTransliterationRange(
+        dynamic selection,
+        int start,
+        int end)
+    {
+        if (end <= start)
+            return;
+
+        dynamic range =
+            selection.Document.Range(
+                start,
+                end);
+
+        // LTR (kiri ke kanan)
+        range.ParagraphFormat.ReadingOrder = 1;
+
+        // Rata kiri
+        range.ParagraphFormat.Alignment = 0;
+
+        range.Font.Size = 11;
+
+        // Miring (-1 = True pada Word)
+        range.Font.Italic = -1;
+
+        range.ParagraphFormat.SpaceBefore = 0;
+        range.ParagraphFormat.SpaceAfter = 4;
     }
 
     // ============================================================

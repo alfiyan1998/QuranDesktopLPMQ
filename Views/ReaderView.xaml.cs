@@ -231,12 +231,17 @@ public sealed partial class ReaderView : UserControl
                 nameof(MainViewModel.ArabicFontSize)
             || e.PropertyName ==
                 nameof(MainViewModel.TranslationFontSize)
+                || e.PropertyName ==
+                nameof(MainViewModel.TransliterationFontSize)   // BARU
             || e.PropertyName ==
                 nameof(MainViewModel.IsyaratFontSize)
             || e.PropertyName ==
                 nameof(MainViewModel.ShowTranslation)
+                || e.PropertyName ==
+                nameof(MainViewModel.ShowTransliteration)
             || e.PropertyName ==
                 nameof(MainViewModel.ShowIsyarat))
+            
         {
             QueueApplySettings();
         }
@@ -299,12 +304,19 @@ public sealed partial class ReaderView : UserControl
 
         foreach (var card in cards)
         {
+
+           
+
             // =================================================
             // TERJEMAHAN + FOOTNOTE
             // =================================================
 
             card.ShowTranslation =
                 _vm.ShowTranslation;
+
+            // BARU: teruskan saklar transliterasi ke kartu
+            card.ShowTransliteration =
+                _vm.ShowTransliteration;
 
 
             // =================================================
@@ -325,6 +337,10 @@ public sealed partial class ReaderView : UserControl
             card.TranslationFontSize =
                 _vm.TranslationFontSize;
 
+            // BARU
+            card.TransliterationFontSize =
+                _vm.TransliterationFontSize;
+
             card.IsyaratFontSize =
                 _vm.IsyaratFontSize;
         }
@@ -343,11 +359,14 @@ public sealed partial class ReaderView : UserControl
         if (args.ItemContainer?.ContentTemplateRoot is not AyatCard card)
             return;
 
+        
         card.ShowTranslation = _vm.ShowTranslation;
+        card.ShowTransliteration = _vm.ShowTransliteration;   // BARU
         card.ShowIsyarat = _vm.ShowIsyarat;
 
         card.ArabicFontSize = _vm.ArabicFontSize;
         card.TranslationFontSize = _vm.TranslationFontSize;
+        card.TransliterationFontSize = _vm.TransliterationFontSize;   // BARU
         card.IsyaratFontSize = _vm.IsyaratFontSize;
     }
 

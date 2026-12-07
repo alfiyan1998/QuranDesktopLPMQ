@@ -197,6 +197,14 @@ public class Ayat
             : $"آياتها {SurahTotalAyahArabic}";
 
 
+    //transliteration.db
+    /// <summary>
+    /// Transliterasi Latin ayat ini (dari Transliterasi.db).
+    /// Diisi oleh MainViewModel.MergeTransliterationsAsync, bukan oleh query ayat.
+    /// </summary>
+    public string Transliterasi { get; set; } = string.Empty;
+
+
 
 
 }

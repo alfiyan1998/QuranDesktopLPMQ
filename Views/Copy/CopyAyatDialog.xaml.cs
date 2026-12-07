@@ -84,6 +84,40 @@ public sealed partial class CopyAyatDialog : UserControl
     }
 
 
+    // ================================================================
+    // PESAN UNTUK MAINWINDOW (BARU)
+    //
+    // Dialog Kutip ini SENDIRI adalah ContentDialog, dan WinUI hanya
+    // mengizinkan SATU ContentDialog terbuka. Jadi pesan (misalnya
+    // "Batas Pilihan") tidak bisa dibuka dari sini. Pesan disimpan dulu,
+    // dialog Kutip ditutup, lalu MainWindow yang menampilkan pesan itu
+    // dan membuka Kutip lagi (pilihan pengguna tetap tersimpan).
+    // ================================================================
+
+    private string? _pendingTitle;
+
+    private string? _pendingMessage;
+
+    /// <summary>
+    /// Mengambil pesan yang menunggu ditampilkan, lalu mengosongkannya.
+    /// Mengembalikan true jika memang ada pesan.
+    /// </summary>
+    public bool TryTakePendingMessage(
+        out string title,
+        out string message)
+    {
+        bool hasMessage = _pendingMessage is not null;
+
+        title = _pendingTitle ?? "Kutip Ayat";
+        message = _pendingMessage ?? string.Empty;
+
+        _pendingTitle = null;
+        _pendingMessage = null;
+
+        return hasMessage;
+    }
+
+
     /// <summary>
     /// Hasil teks yang sudah diformat.
     /// </summary>
@@ -152,6 +186,9 @@ public sealed partial class CopyAyatDialog : UserControl
         TranslationCheckBox.Unchecked +=
             ContentOptionChanged;
 
+        // BARU: centang Transliterasi ikut mengatur "Selang-seling".
+        TransliterationCheckBox.Checked +=
+            ContentOptionChanged;
 
         SignLanguageCheckBox.Checked +=
             ContentOptionChanged;
@@ -878,6 +915,7 @@ public sealed partial class CopyAyatDialog : UserControl
     {
         bool hasSecondaryContent =
             TranslationCheckBox.IsChecked == true ||
+            TransliterationCheckBox.IsChecked == true ||
             SignLanguageCheckBox.IsChecked == true;
 
 
@@ -1218,8 +1256,41 @@ public sealed partial class CopyAyatDialog : UserControl
 
 
             Debug.WriteLine(
-                $"[COPY] Jumlah ayat = " +
-                $"{ayats.Count}");
+            $"[COPY] Jumlah ayat = " +
+            $"{ayats.Count}");
+
+
+            // ========================================================
+            // 9b. BATAS AYAT UNTUK POWERPOINT (BARU)
+            //
+            // Slide hanya muat sekitar 4 ayat. Kalau tujuannya
+            // PowerPoint dan ayat yang dipilih lebih banyak, beri
+            // tahu pengguna dan HENTIKAN proses supaya mereka memilih
+            // ulang. Word tidak dibatasi.
+            // ========================================================
+
+            const int MaxAyatPowerPoint = 4;
+
+            if (GetSelectedCopyFormat() == "PowerPoint" &&
+                ayats.Count > MaxAyatPowerPoint)
+            {
+                // Saran rentang hanya jika masih dalam satu surah.
+                string saran =
+                    fromSurah.Id == toSurahNumber
+                        ? $"\n\nContoh: ayat {fromAyah} sampai " +
+                          $"{fromAyah + MaxAyatPowerPoint - 1}."
+                        : string.Empty;
+
+                await ShowMessageAsync(
+                    "Karena keterbatasan area pada slide, kutipan ke " +
+                    $"PowerPoint maksimal hanya {MaxAyatPowerPoint} ayat " +
+                    $"(Anda memilih {ayats.Count} ayat).\n\n" +
+                    "Silakan pilih ulang ayat yang ingin dikutip." +
+                    saran,
+                    "Batas Pilihan");
+
+                return;
+            }
 
 
             // ========================================================
@@ -1487,35 +1558,56 @@ public sealed partial class CopyAyatDialog : UserControl
     // MESSAGE
     // ================================================================
 
-    private async Task ShowMessageAsync(
-        string message)
+    //private async Task ShowMessageAsync(
+    //    string message,
+    //    // BARU: judul bisa diganti (bawaan tetap "Kutip Ayat"), jadi
+    //    // pemanggilan lama tidak berubah.
+    //    string title = "Kutip Ayat")
+    //{
+    //    if (XamlRoot is null)
+    //    {
+    //        Debug.WriteLine(
+    //            $"[COPY MESSAGE] {message}");
+
+    //        return;
+    //    }
+
+
+    //    var dialog =
+    //        new ContentDialog
+    //        {
+    //            //Title = "Kutip Ayat",
+    //            Title = title,
+
+    //            Content =
+    //                message,
+
+    //            CloseButtonText =
+    //                "OK",
+
+    //            XamlRoot =
+    //                XamlRoot
+    //        };
+
+
+    //    await dialog.ShowAsync();
+    //}
+
+    private Task ShowMessageAsync(
+    string message,
+    string title = "Kutip Ayat")
     {
-        if (XamlRoot is null)
-        {
-            Debug.WriteLine(
-                $"[COPY MESSAGE] {message}");
+        // BARU: pesan TIDAK dibuka di sini (satu ContentDialog sudah
+        // terbuka: dialog Kutip ini). Simpan pesannya, lalu tutup dialog
+        // Kutip. MainWindow akan menampilkannya dan membuka Kutip lagi.
+        _pendingTitle = title;
+        _pendingMessage = message;
 
-            return;
-        }
+        IsCopyConfirmed = false;
 
+        CloseDialog();
 
-        var dialog =
-            new ContentDialog
-            {
-                Title = "Kutip Ayat",
-
-                Content =
-                    message,
-
-                CloseButtonText =
-                    "OK",
-
-                XamlRoot =
-                    XamlRoot
-            };
-
-
-        await dialog.ShowAsync();
+        return Task.CompletedTask;
     }
 
 

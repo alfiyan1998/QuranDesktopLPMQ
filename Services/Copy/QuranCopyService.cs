@@ -13,9 +13,14 @@ public sealed class QuranCopyService
     private readonly ReaderContext _readerContext;
     private readonly ITranslationRepository _translationRepository;
 
+    // BARU: mengambil transliterasi Latin (Transliterasi.db) untuk kutipan.
+    private readonly ITransliterationRepository _transliterationRepository;
+
     public QuranCopyService(
         ReaderContext readerContext,
-        ITranslationRepository translationRepository)
+        ITranslationRepository translationRepository,
+        // BARU: diisi otomatis oleh DI (sudah didaftarkan di App.xaml.cs).
+        ITransliterationRepository transliterationRepository)
     {
         _readerContext =
             readerContext
@@ -26,6 +31,12 @@ public sealed class QuranCopyService
             translationRepository
             ?? throw new ArgumentNullException(
                 nameof(translationRepository));
+
+        // BARU: pindahkan repository dari parameter ke field.
+        _transliterationRepository =
+            transliterationRepository
+            ?? throw new ArgumentNullException(
+                nameof(transliterationRepository));
     }
 
     /// <summary>
@@ -195,8 +206,42 @@ public sealed class QuranCopyService
                 //
                 // =================================================
 
+                // =================================================
+                // // 8a. AMBIL TRANSLITERASI SATU SURAH (BARU)
+                // =================================================
+                //
+                // Transliterasi diambil SEKALI per surah (bukan per ayat)
+                // lalu dicocokkan dengan nomor ayat lewat Dictionary.
+                // Transliterasi selalu ikut disiapkan; formatter yang
+                // menentukan tampil atau tidaknya sesuai centang user.
+                //
+                // =================================================
+
+                var transliterationByAyat =
+                    new Dictionary<int, string>();
+
+                var transliterations =
+                    await _transliterationRepository
+                        .GetBySurahAsync(
+                            surahNumber);
+
+                foreach (var item in transliterations)
+                {
+                    transliterationByAyat[item.Ayat] =
+                        item.Teks;
+                }
+
                 foreach (var ayat in selectedAyats)
                 {
+                    // BARU: isi Ayat.Transliterasi. Jika tidak ada
+                    // datanya, kosongkan agar tidak membawa nilai lama.
+                    ayat.Transliterasi =
+                        transliterationByAyat.TryGetValue(
+                            ayat.AyatNumber,
+                            out var latin)
+                            ? latin
+                            : string.Empty;
+
                     var translation =
                         await _translationRepository
                             .GetTranslationAsync(
