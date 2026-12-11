@@ -10,6 +10,8 @@ using Windows.Foundation;
 
 namespace QuranKemenag.Services.Page;
 
+using System.Diagnostics;
+
 // =====================================================================
 // HANDWRITTEN PAGE LAYOUT ENGINE
 // =====================================================================
@@ -86,13 +88,31 @@ public sealed class PositionedGlyph
 /// Satu baris hasil line-breaking manual, berisi glyph-glyph yang
 /// sudah diposisikan secara RTL (kanan -> kiri).
 /// </summary>
+//public sealed class HandwrittenLine
+//{
+//    public List<PositionedGlyph> Glyphs { get; } = new();
+
+//    public double Height { get; set; }
+//}
+
+
+//edit
+// ============================================================
+// [LAYOUT H2] PEMISAH TINGGI GLYPH DAN JARAK BARIS
+// Height       = tinggi area glyph.
+// Advance      = jarak perpindahan ke baris berikutnya.
+// ============================================================
+
 public sealed class HandwrittenLine
 {
     public List<PositionedGlyph> Glyphs { get; } = new();
 
+    // Tinggi aktual area glyph untuk mencegah pemotongan.
     public double Height { get; set; }
-}
 
+    // Jarak perpindahan ke baris berikutnya.
+    public double Advance { get; set; }
+}
 
 /// <summary>
 /// Hasil akhir layout satu halaman Handwritten: daftar baris + tinggi
@@ -184,7 +204,10 @@ public static class HandwrittenLayoutEngine
     // sebelumnya sudah dituning untuk Paragraph.LineHeight pada
     // RichTextBlock (lihat komentar lama di MushafPageView.xaml.cs).
     public const double DefaultLineHeightMultiplier = 1.2;
-
+    // [LAYOUT H2] Jarak antarbaris percobaan.
+    // Nilai 1.7 berarti 1,7 kali ukuran font.
+    // FontSize 42 menghasilkan jarak sekitar 71,4 pixel.
+    public const double DefaultLineAdvanceMultiplier = 1.7;
 
     /// <summary>
     /// Membangun layout penuh (baris + posisi tiap glyph) untuk semua
@@ -206,8 +229,13 @@ public static class HandwrittenLayoutEngine
         double fontSize,
         double availableWidth,
         IGlyphMeasurer measurer,
+
+        //double glyphSpacing = DefaultGlyphSpacing,
+        //double lineHeightMultiplier = DefaultLineHeightMultiplier)
+
         double glyphSpacing = DefaultGlyphSpacing,
-        double lineHeightMultiplier = DefaultLineHeightMultiplier)
+        double lineHeightMultiplier = DefaultLineHeightMultiplier,
+        double lineAdvanceMultiplier = DefaultLineAdvanceMultiplier)
     {
         var layout = new HandwrittenPageLayout();
 
@@ -280,9 +308,26 @@ public static class HandwrittenLayoutEngine
         // -----------------------------------------------------------
         // LANGKAH 4 & 5 - LINE BREAK + ARAH BARIS (manual, tanpa BiDi)
         // -----------------------------------------------------------
-        double defaultLineHeight = fontSize * lineHeightMultiplier;
 
-        var currentLine = new HandwrittenLine { Height = defaultLineHeight };
+        //double defaultLineHeight = fontSize * lineHeightMultiplier;
+
+        //var currentLine = new HandwrittenLine { Height = defaultLineHeight };
+
+        // ============================================================
+        // [LAYOUT H2] PEMISAH TINGGI GLYPH DAN LINE ADVANCE
+        // ============================================================
+
+        double defaultLineHeight =
+            fontSize * lineHeightMultiplier;
+
+        double defaultLineAdvance =
+            fontSize * lineAdvanceMultiplier;
+
+        var currentLine = new HandwrittenLine
+        {
+            Height = 0,
+            Advance = defaultLineAdvance
+        };
         double x = availableWidth;
         double usedWidth = 0;
 
@@ -296,7 +341,14 @@ public static class HandwrittenLayoutEngine
             {
                 layout.Lines.Add(currentLine);
 
-                currentLine = new HandwrittenLine { Height = defaultLineHeight };
+                //currentLine = new HandwrittenLine { Height = defaultLineHeight };
+                //edit
+                currentLine = new HandwrittenLine
+                {
+                    Height = 0,
+                    Advance = defaultLineAdvance
+                };
+
                 x = availableWidth;
                 usedWidth = 0;
             }
@@ -317,7 +369,25 @@ public static class HandwrittenLayoutEngine
                     Y = 0 // diisi di bawah, setelah tinggi tiap baris diketahui
                 });
 
-            currentLine.Height = Math.Max(currentLine.Height, glyph.Height);
+            //currentLine.Height = Math.Max(currentLine.Height, glyph.Height);
+
+
+            // ============================================================
+            // [DEBUG H1] DIAGNOSTIK TINGGI GLYPH HANDWRITTEN
+            // Tujuan:
+            // Memeriksa ukuran glyph hasil pengukuran font TTF.
+            // Jangan mengubah rumus layout pada tahap ini.
+            // ============================================================
+
+            currentLine.Height = Math.Max(
+                currentLine.Height,
+                glyph.Height);
+
+            Debug.WriteLine(
+                $"[DEBUG H1] FontSize={fontSize:F1}, " +
+                $"GlyphWidth={glyph.Width:F1}, " +
+                $"GlyphHeight={glyph.Height:F1}, " +
+                $"LineHeight={currentLine.Height:F1}");
 
             usedWidth += glyph.Width;
         }
@@ -327,19 +397,54 @@ public static class HandwrittenLayoutEngine
             layout.Lines.Add(currentLine);
         }
 
+        //double y = 0;
+
+        //foreach (var line in layout.Lines)
+        //{
+        //    foreach (var positioned in line.Glyphs)
+        //    {
+        //        positioned.Y = y;
+        //    }
+
+        //    y += line.Height;
+        //}
+
+        //layout.TotalHeight = y;
+
+        //edit
+        // ============================================================
+        // [LAYOUT H2] POSISI BARIS DAN TOTAL TINGGI CANVAS
+        //
+        // Y       = posisi awal setiap baris.
+        // Advance = jarak ke baris selanjutnya.
+        // Height  = ruang penuh untuk glyph agar tidak terpotong.
+        // ============================================================
+
         double y = 0;
 
-        foreach (var line in layout.Lines)
+        for (int i = 0; i < layout.Lines.Count; i++)
         {
+            var line = layout.Lines[i];
+
             foreach (var positioned in line.Glyphs)
             {
                 positioned.Y = y;
             }
 
-            y += line.Height;
+            // Baris berikutnya menggunakan jarak Advance,
+            // bukan tinggi keseluruhan glyph.
+            if (i < layout.Lines.Count - 1)
+            {
+                y += line.Advance;
+            }
         }
 
-        layout.TotalHeight = y;
+        // Tinggi Canvas tetap menyediakan ruang untuk seluruh glyph
+        // pada baris terakhir agar tidak terpotong.
+        layout.TotalHeight =
+            layout.Lines.Count > 0
+                ? y + layout.Lines[layout.Lines.Count - 1].Height
+                : 0;
 
         return layout;
     }

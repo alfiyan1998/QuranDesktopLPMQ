@@ -33,13 +33,13 @@
 
             <!-- APPLICATION BANNER -->
             <!-- APPLICATION BANNER -->
-            <Image
+            <!--<Image
     Grid.Row="1"
     Source="ms-appx:///Assets/Images/about-header-final.png"
     Stretch="Uniform"
     HorizontalAlignment="Stretch"
     VerticalAlignment="Center"
-    Margin="0,0,0,2"/>
+    Margin="0,0,0,2"/>-->
 
 
             <!-- ================================= -->

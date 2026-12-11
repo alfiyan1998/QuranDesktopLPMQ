@@ -41,4 +41,11 @@ public interface IQuranRepository
     /// asli (kolom 'teks') yang kemudian dipecah per kata.
     /// </summary>
     Task<Ayat?> GetAyatAsync(int surahNumber, int ayatNumber);
+
+    /// <summary>
+    /// Mengambil SEMUA ayat pada rentang (lintas surah) dengan SATU query,
+    /// diurutkan surah lalu ayat. Dipakai fitur Copy/Kutip.
+    /// </summary>
+    Task<IReadOnlyList<Ayat>> GetAyatByRangeAsync(
+        int fromSurah, int fromAyat, int toSurah, int toAyat);
 }

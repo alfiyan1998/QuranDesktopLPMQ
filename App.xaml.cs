@@ -74,8 +74,8 @@ public partial class App : Application
         services.AddSingleton<ComputerFontReaderService>();
         services.AddSingleton<HandwrittenManuscriptReaderService>();
         //copy service
+        // Stateless (tidak memegang state Reader), jadi cukup satu instance.
         services.AddSingleton<QuranCopyService>();
-        services.AddTransient<QuranCopyService>();
 
         services.AddSingleton<ReaderServiceFactory>();
         services.AddSingleton<ReaderContext>();

@@ -41,36 +41,6 @@ ORDER BY ayat;";
             await _databaseService
                 .OpenConnectionAsync(DatabaseType.QuranSymbol);
 
-        //Debug.WriteLine("--------------------------------");
-        //Debug.WriteLine("DATABASE");
-        //Debug.WriteLine("--------------------------------");
-        //Debug.WriteLine(connection.DataSource);
-        //Debug.WriteLine("--------------------------------");
-
-        //
-        // DEBUG RAW SQLITE
-        //
-        var rawRows = await connection.QueryAsync(@"
-SELECT
-    ayat,
-    kode_font
-FROM quran
-WHERE surah=@SurahNumber
-ORDER BY ayat;",
-            new { SurahNumber = surahNumber });
-
-        Debug.WriteLine("--------------------------------");
-        Debug.WriteLine("RAW SQLITE");
-        Debug.WriteLine("--------------------------------");
-
-        foreach (var row in rawRows)
-        {
-            Debug.WriteLine(
-                $"RAW => Ayat={row.ayat} kode_font={row.kode_font}");
-        }
-
-        Debug.WriteLine("--------------------------------");
-
         //
         // DAPPER MAPPING
         //
@@ -78,24 +48,7 @@ ORDER BY ayat;",
             sql,
             new { SurahNumber = surahNumber });
 
-        var list = rows.ToList();
-
-        Debug.WriteLine("--------------------------------");
-        Debug.WriteLine("[PAGE] SymbolRepository");
-        Debug.WriteLine("--------------------------------");
-
-        foreach (var item in list)
-        {
-            Debug.WriteLine(
-                $"[PAGE] Surah={item.Surah} " +
-                $"Ayat={item.AyatNumber} " +
-                $"Halaman={item.Halaman} " +
-                $"Font={item.KodeFont}");
-        }
-
-        Debug.WriteLine("--------------------------------");
-
-        return list;
+        return rows.ToList();
     }
 
     public async Task<IReadOnlyList<AyatSymbol>> GetAyatByPageAsync(
@@ -173,6 +126,37 @@ ORDER BY surah, ayat;";
         return list;
     }
 
+
+    public async Task<IReadOnlyList<AyatSymbol>> GetAyatByRangeAsync(
+        int fromSurah, int fromAyat, int toSurah, int toAyat)
+    {
+        const string sql = @"
+SELECT
+    id,
+    surah,
+    ayat AS AyatNumber,
+    juz,
+    halaman AS Halaman,
+    teks,
+    kode_font AS KodeFont
+FROM quran
+WHERE (surah > @FromSurah OR (surah = @FromSurah AND ayat >= @FromAyat))
+  AND (surah < @ToSurah   OR (surah = @ToSurah   AND ayat <= @ToAyat))
+ORDER BY surah, ayat;";
+
+        await using var connection =
+            await _databaseService
+                .OpenConnectionAsync(DatabaseType.QuranSymbol)
+                .ConfigureAwait(false);
+
+        var rows = await connection
+            .QueryAsync<AyatSymbol>(
+                sql,
+                new { FromSurah = fromSurah, FromAyat = fromAyat, ToSurah = toSurah, ToAyat = toAyat })
+            .ConfigureAwait(false);
+
+        return rows.ToList();
+    }
 
     public async Task<AyatSymbol?> GetAyatAsync(int surahNumber, int ayatNumber)
     {

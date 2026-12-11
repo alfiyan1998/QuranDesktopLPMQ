@@ -179,14 +179,30 @@
                      PREVIOUS AYAT
                      ================================================= -->
 
-                <Button
-                    Grid.Column="0"
-                    Content="‹"
-                    Command="{Binding PreviousAyatCommand}"
-                    Width="48"
-                    Height="40"
-                    FontSize="24"
-                    ToolTipService.ToolTip="Ayat sebelumnya" />
+                <!-- =================================================
+                 [NAV H1] PREVIOUS AYAT
+                 Ikon panah menggunakan FontIcon.
+                 Posisi ikon dipusatkan secara horizontal dan vertikal.
+                 ================================================= -->
+
+                            <Button
+                Grid.Column="0"
+                Command="{Binding PreviousAyatCommand}"
+                Width="48"
+                Height="40"
+                Padding="0"
+                HorizontalContentAlignment="Center"
+                VerticalContentAlignment="Center"
+                ToolTipService.ToolTip="Ayat sebelumnya">
+
+                                <FontIcon
+                    FontFamily="Segoe MDL2 Assets"
+                    Glyph="&#xE76B;"
+                    FontSize="16"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"/>
+
+                            </Button>
 
 
                 <!-- =================================================
@@ -237,14 +253,30 @@
                      NEXT AYAT
                      ================================================= -->
 
-                <Button
-                    Grid.Column="2"
-                    Content="›"
-                    Command="{Binding NextAyatCommand}"
-                    Width="48"
-                    Height="40"
-                    FontSize="24"
-                    ToolTipService.ToolTip="Ayat berikutnya" />
+                <!-- =================================================
+                 [NAV H1] NEXT AYAT
+                 Ikon panah menggunakan FontIcon.
+                 Posisi ikon dipusatkan secara horizontal dan vertikal.
+                 ================================================= -->
+
+                            <Button
+                Grid.Column="2"
+                Command="{Binding NextAyatCommand}"
+                Width="48"
+                Height="40"
+                Padding="0"
+                HorizontalContentAlignment="Center"
+                VerticalContentAlignment="Center"
+                ToolTipService.ToolTip="Ayat berikutnya">
+
+                                <FontIcon
+                    FontFamily="Segoe MDL2 Assets"
+                    Glyph="&#xE76C;"
+                    FontSize="16"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"/>
+
+                            </Button>
 
             </Grid>
 

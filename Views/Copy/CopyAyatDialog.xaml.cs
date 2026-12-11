@@ -1225,17 +1225,36 @@ public sealed partial class CopyAyatDialog : UserControl
                 $"{options.AddSurahAyah}");
 
 
-            // ========================================================
             // 8. AMBIL DATA AYAT
-            // ========================================================
 
-            var ayats =
-                await _copyService.GetRangeAsync(
+            IReadOnlyList<Ayat> ayats;
+
+
+            await UpdateLoadingAsync(
+        25,
+        "Mengambil data ayat...",
+        "Sedang membaca data Al-Qur'an dari database.");
+
+
+            try
+            {
+                ayats = await _copyService.GetRangeAsync(
                     fromSurah.Id,
                     fromAyah,
                     toSurahNumber,
                     toAyahNumber,
                     options.ArabicFont);
+            }
+            catch (CopyDataException dataEx)
+            {
+                Debug.WriteLine($"[COPY] DATA: {dataEx.Message}");
+
+                await ShowMessageAsync(
+                    dataEx.Message,
+                    "Kutipan Dibatalkan");
+
+                return;
+            }
 
 
             // ========================================================
@@ -1312,11 +1331,7 @@ public sealed partial class CopyAyatDialog : UserControl
                 new QuranCopyFormatter();
 
 
-            string result =
-                formatter.Format(
-                    ayats,
-                    options,
-                    surahNames);
+          
 
             var copyResult =
                 formatter.FormatBlocks(
@@ -1329,7 +1344,7 @@ public sealed partial class CopyAyatDialog : UserControl
             // 12. VALIDASI HASIL FORMAT
             // ========================================================
 
-            if (string.IsNullOrWhiteSpace(result))
+            if (copyResult.IsEmpty)
             {
                 Debug.WriteLine(
                     "[COPY] ERROR: Hasil formatter kosong.");
@@ -1363,7 +1378,13 @@ public sealed partial class CopyAyatDialog : UserControl
             // ========================================================
 
             CopyResult =
-                result;
+    string.Join(
+        Environment.NewLine,
+        copyResult.Blocks
+            .Where(b =>
+                b.Type != CopyBlockType.Separator &&
+                !string.IsNullOrWhiteSpace(b.Text))
+            .Select(b => b.Text.Trim()));
 
             CopyOptionsResult =
                 options;
@@ -1385,6 +1406,8 @@ public sealed partial class CopyAyatDialog : UserControl
             // 16. PROSES BERDASARKAN FORMAT
             // ========================================================
 
+            CopyOutputResult outputResult;
+
             switch (copyFormat)
             {
                 // ====================================================
@@ -1396,19 +1419,28 @@ public sealed partial class CopyAyatDialog : UserControl
                         Debug.WriteLine(
                             "[COPY] Mengirim hasil ke Microsoft Word.");
 
+                        // Progress dari Word diteruskan ke tampilan UI.
+                        var wordProgress = new Progress<int>(percentage =>
+                        {
+                            int overallProgress = 30 + (int)(percentage * 0.65);
 
-                        var wordCopyService =
-                            new WordCopyService();
+                            _ = UpdateLoadingAsync(
+                                overallProgress,
+                                "Sedang memproses Microsoft Word...",
+                                $"Memformat kutipan: {percentage}%");
+                        });
 
-
-                        wordCopyService.CopyToWord(copyResult);
+                        outputResult =
+                            await RunOutputAsync(() =>
+                                new WordCopyService()
+                                    .CopyToWord(copyResult, wordProgress));
 
                         Debug.WriteLine(
-                            "[COPY] Proses Word selesai.");
+                            $"[COPY] Proses Word selesai. Sukses={outputResult.Success} " +
+                            $"({outputResult.Duration.TotalMilliseconds:0} ms)");
 
                         break;
                     }
-
 
                 // ====================================================
                 // MICROSOFT POWERPOINT
@@ -1419,27 +1451,17 @@ public sealed partial class CopyAyatDialog : UserControl
                         Debug.WriteLine(
                             "[COPY] Mengirim hasil ke Microsoft PowerPoint.");
 
-
-                        var powerPointCopyService =
-                            new PowerPointCopyService();
-
-                        //sebelum
-                        //powerPointCopyService.CopyToPowerPoint(
-                        //    result);
-
-                        //sesudah edit
-                        powerPointCopyService.CopyToPowerPoint(
-                        copyResult);
-
-
-
+                        outputResult =
+                            await RunOutputAsync(() =>
+                                new PowerPointCopyService()
+                                    .CopyToPowerPoint(copyResult));
 
                         Debug.WriteLine(
-                            "[COPY] Proses PowerPoint selesai.");
+                            $"[COPY] Proses PowerPoint selesai. Sukses={outputResult.Success} " +
+                            $"({outputResult.Duration.TotalMilliseconds:0} ms)");
 
                         break;
                     }
-
 
                 // ====================================================
                 // FORMAT TIDAK DIKENALI
@@ -1448,8 +1470,7 @@ public sealed partial class CopyAyatDialog : UserControl
                 default:
                     {
                         Debug.WriteLine(
-                            $"[COPY] Format tidak dikenali: " +
-                            $"{copyFormat}");
+                            $"[COPY] Format tidak dikenali: {copyFormat}");
 
                         await ShowMessageAsync(
                             "Format copy tidak dikenali.");
@@ -1458,16 +1479,26 @@ public sealed partial class CopyAyatDialog : UserControl
                     }
             }
 
+            if (!outputResult.Success)
+            {
+                await ShowMessageAsync(
+                    outputResult.ErrorMessage,
+                    "Kutipan Gagal");
+
+                return;
+            }
+
+
+
 
             // ========================================================
             // 17. DEBUG HASIL COPY
             // ========================================================
+            Debug.WriteLine(
+    "========== HASIL COPY ==========");
 
             Debug.WriteLine(
-                "========== HASIL COPY ==========");
-
-            Debug.WriteLine(
-                result);
+                CopyResult);
 
             Debug.WriteLine(
                 "========== AKHIR COPY ==========");
@@ -1551,6 +1582,66 @@ public sealed partial class CopyAyatDialog : UserControl
             false;
 
         CloseDialog();
+    }
+
+
+
+    private async Task UpdateLoadingAsync(
+        int percentage,
+        string status,
+        string info)
+    {
+        // Pastikan progress berada pada rentang 0-100.
+        percentage = Math.Clamp(percentage, 0, 100);
+
+        // Tampilkan loading.
+        LoadingOverlay.Visibility = Visibility.Visible;
+
+        // Tampilkan persentase.
+        LoadingPercentText.Text =
+            $"Mohon tunggu... {percentage}%";
+
+        // Tampilkan status proses.
+        LoadingStatusText.Text = status;
+
+        // Tampilkan informasi tambahan.
+        LoadingInfoText.Text = info;
+
+        // Gunakan progress bar normal.
+        CopyProgressBar.IsIndeterminate = false;
+
+        // Perbarui nilai progress.
+        CopyProgressBar.Value = percentage;
+
+        // Beri kesempatan UI memperbarui tampilan.
+        await Task.Yield();
+    }
+
+
+    // ================================================================
+    // OUTPUT RUNNER
+    // ================================================================
+
+    private async Task<CopyOutputResult> RunOutputAsync(
+        Func<CopyOutputResult> work)
+    {
+        CopyButton.IsEnabled = false;
+
+        try
+        {
+            return await StaRunner.RunAsync(work);
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex);
+
+            return CopyOutputResult.Fail(
+                "Gagal mengirim hasil: " + ex.Message);
+        }
+        finally
+        {
+            CopyButton.IsEnabled = true;
+        }
     }
 
 

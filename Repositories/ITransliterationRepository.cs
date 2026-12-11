@@ -14,4 +14,11 @@ public interface ITransliterationRepository
     /// Dipakai oleh Mode Per Ayat (per surah) dan Per Juz (dipanggil per surah).
     /// </summary>
     Task<IReadOnlyList<Transliteration>> GetBySurahAsync(int surahNumber);
+
+    /// <summary>
+    /// Mengambil transliterasi pada rentang (lintas surah) dengan SATU query,
+    /// diurutkan surah lalu ayat.
+    /// </summary>
+    Task<IReadOnlyList<Transliteration>> GetByRangeAsync(
+        int fromSurah, int fromAyat, int toSurah, int toAyat);
 }

@@ -500,13 +500,17 @@ public sealed class PowerPointCopyService
     /// Memasukkan hasil Copy ke PowerPoint dengan format lengkap
     /// (font, ukuran, arah baca, perataan) seperti pada Word.
     /// </summary>
-    public void CopyToPowerPoint(CopyResult result)
+    public CopyOutputResult CopyToPowerPoint(CopyResult result)
     {
         if (result == null || result.IsEmpty)
         {
             Debug.WriteLine("[PPT COPY] CopyResult kosong.");
-            return;
+
+            return CopyOutputResult.Fail(
+                "Tidak ada isi yang dapat dikirim ke PowerPoint.");
         }
+
+        var stopwatch = Stopwatch.StartNew();
 
         try
         {
@@ -529,11 +533,17 @@ public sealed class PowerPointCopyService
 
             Debug.WriteLine(
                 "[PPT COPY] CopyResult berhasil dimasukkan ke slide.");
+
+            return CopyOutputResult.Ok(stopwatch.Elapsed);
         }
         catch (Exception ex)
         {
             Debug.WriteLine("[PPT COPY] ERROR:");
             Debug.WriteLine(ex);
+
+            return CopyOutputResult.Fail(
+                "Gagal mengirim ke PowerPoint: " + ex.Message,
+                stopwatch.Elapsed);
         }
     }
 
@@ -547,10 +557,10 @@ public sealed class PowerPointCopyService
     /// Tidak dipakai lagi oleh dialog Copy karena tulisan tangan
     /// akan tampil berantakan. Gunakan overload CopyResult.
     /// </summary>
-    public void CopyToPowerPoint(string text)
+    public CopyOutputResult CopyToPowerPoint(string text)
     {
         if (string.IsNullOrWhiteSpace(text))
-            return;
+            return CopyOutputResult.Fail("Teks kosong.");
 
         // Dibungkus menjadi satu blok Terjemahan (teks Latin biasa)
         // lalu memakai jalur yang sama dengan versi terstruktur.
@@ -565,7 +575,7 @@ public sealed class PowerPointCopyService
                 IsRightToLeft = false
             });
 
-        CopyToPowerPoint(result);
+        return CopyToPowerPoint(result);
     }
 
 

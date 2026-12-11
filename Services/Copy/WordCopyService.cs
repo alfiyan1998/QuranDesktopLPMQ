@@ -4,7 +4,9 @@ using System.Diagnostics;
 using System.Reflection.Metadata;
 using System.Runtime.InteropServices;
 using System.Text;                          // BARU: StringBuilder
-using System.Text.RegularExpressions;       // BARU: membaca "N)" di catatan kaki
+using System.Text.RegularExpressions;
+using System.Collections.Generic;// BARU: membaca "N)" di catatan kaki
+using System.Threading;
 
 namespace QuranKemenag.Services.Copy;
 
@@ -161,42 +163,42 @@ public sealed class WordCopyService
     // COPY COPYRESULT TO WORD
     // ============================================================
 
-    public void CopyToWord(CopyResult result)
+
+    public CopyOutputResult CopyToWord(
+        CopyResult result,
+        IProgress<int>? progress = null)
     {
         if (result == null || result.IsEmpty)
         {
             Debug.WriteLine(
                 "[WORD COPY] CopyResult kosong.");
 
-            return;
+            return CopyOutputResult.Fail(
+                "Tidak ada isi yang dapat dikirim ke Word.");
         }
+
+        var stopwatch = Stopwatch.StartNew();
 
         object? wordApp = null;
         object? document = null;
         object? selection = null;
 
+        bool createdNewWord = false;
+        bool originalScreenUpdating = true;
+        bool screenUpdatingChanged = false;
+
+        Exception? processingError = null;
+
         try
         {
-            // ====================================================
-            // 1. CARI MICROSOFT WORD YANG SUDAH TERBUKA
-            // ====================================================
-
+            // 1. Cari Word yang sudah berjalan.
             wordApp = GetRunningWord();
 
-            if (wordApp != null)
+            // 2. Jika belum berjalan, buat instance Word baru.
+            if (wordApp == null)
             {
-                Debug.WriteLine(
-                    "[WORD COPY] Word sedang terbuka.");
-            }
-            else
-            {
-                // =================================================
-                // 2. WORD BELUM TERBUKA
-                // =================================================
-
                 Type? wordType =
-                    Type.GetTypeFromProgID(
-                        "Word.Application");
+                    Type.GetTypeFromProgID("Word.Application");
 
                 if (wordType == null)
                 {
@@ -204,75 +206,71 @@ public sealed class WordCopyService
                         "Microsoft Word tidak ditemukan.");
                 }
 
-                wordApp =
-                    Activator.CreateInstance(
-                        wordType);
+                wordApp = Activator.CreateInstance(wordType);
+                createdNewWord = true;
 
                 Debug.WriteLine(
-                    "[WORD COPY] Word belum terbuka. Membuka Word...");
+                    "[WORD COPY] Membuat instance Word baru.");
             }
-
-            // ====================================================
-            // 3. WORD VISIBLE
-            // ====================================================
+            else
+            {
+                Debug.WriteLine(
+                    "[WORD COPY] Menggunakan Word yang sudah terbuka.");
+            }
 
             dynamic app = wordApp!;
 
-            app.Visible = true;
+            // 3. Word baru disembunyikan selama pemrosesan.
+            // Word yang sudah terbuka tidak diubah visibilitasnya.
+            if (createdNewWord)
+            {
+                app.Visible = false;
+            }
 
-            // ====================================================
-            // 4. CEK DOCUMENT
-            // ====================================================
+            // 4. Matikan pembaruan tampilan sementara.
+            originalScreenUpdating = (bool)app.ScreenUpdating;
+            app.ScreenUpdating = false;
+            screenUpdatingChanged = true;
 
-            dynamic documents =
-                app.Documents;
+            // 5. Gunakan dokumen aktif atau buat dokumen baru.
+            dynamic documents = app.Documents;
 
             if (documents.Count > 0)
             {
-                document =
-                    app.ActiveDocument;
+                document = app.ActiveDocument;
 
                 Debug.WriteLine(
                     "[WORD COPY] Menggunakan dokumen aktif.");
             }
             else
             {
-                document =
-                    documents.Add();
+                document = documents.Add();
 
                 Debug.WriteLine(
                     "[WORD COPY] Membuat dokumen baru.");
             }
 
-            // ====================================================
-            // 5. AMBIL SELECTION
-            // ====================================================
+            // 6. Ambil posisi kursor.
+            selection = app.Selection;
 
-            selection =
-                app.Selection;
+            dynamic currentSelection = selection;
 
-            dynamic currentSelection =
-                selection;
-
-            // ====================================================
-            // 6. POSISI CURSOR DI AKHIR DOKUMEN
-            // ====================================================
-
+            // Posisikan kursor di akhir seleksi.
             currentSelection.Collapse(0);
 
-            // ====================================================
-            // 7. INSERT COPY BLOCKS
-            // ====================================================
-
+            // 7. Masukkan dan format seluruh blok ayat.
             InsertCopyBlocks(
                 currentSelection,
-                result);
+                result,
+                progress);
 
             Debug.WriteLine(
-                "[WORD COPY] CopyResult berhasil dimasukkan ke Word.");
+                "[WORD COPY] Seluruh blok berhasil diproses.");
         }
         catch (Exception ex)
         {
+            processingError = ex;
+
             Debug.WriteLine(
                 "[WORD COPY] ERROR:");
 
@@ -280,15 +278,76 @@ public sealed class WordCopyService
         }
         finally
         {
-            // ====================================================
-            // WORD JANGAN DITUTUP
-            // ====================================================
+            // 8. Kembalikan pembaruan tampilan Word.
+            if (screenUpdatingChanged && wordApp != null)
+            {
+                try
+                {
+                    dynamic app = wordApp;
+                    app.ScreenUpdating = originalScreenUpdating;
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine(
+                        "[WORD COPY] Gagal mengembalikan ScreenUpdating: "
+                        + ex.Message);
+                }
+            }
 
+            // 9. Jika Word dibuat oleh aplikasi,
+            // tampilkan setelah proses penyisipan dan formatting selesai.
+            if (createdNewWord && wordApp != null)
+            {
+                try
+                {
+                    dynamic app = wordApp;
+
+                    app.Visible = true;
+
+                    if (document != null)
+                    {
+                        dynamic newDocument = document;
+                        newDocument.Activate();
+                    }
+
+                    app.Activate();
+
+                    Debug.WriteLine(
+                        "[WORD COPY] Word ditampilkan setelah pemrosesan.");
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine(
+                        "[WORD COPY] Gagal menampilkan Word: "
+                        + ex.Message);
+                }
+            }
+
+            // Jangan menutup Word.
             selection = null;
             document = null;
             wordApp = null;
         }
+
+        stopwatch.Stop();
+
+        // 10. Laporkan hasil setelah seluruh proses selesai.
+        if (processingError != null)
+        {
+            return CopyOutputResult.Fail(
+                "Gagal mengirim ke Microsoft Word: "
+                + processingError.Message,
+                stopwatch.Elapsed);
+        }
+
+        progress?.Report(100);
+
+        Debug.WriteLine(
+            $"[WORD COPY] Total waktu: {stopwatch.ElapsedMilliseconds} ms");
+
+        return CopyOutputResult.Ok(stopwatch.Elapsed);
     }
+
 
     // ============================================================
     // INSERT FORMATTED TEXT
@@ -370,175 +429,304 @@ public sealed class WordCopyService
     // ============================================================
 
 
+
     private static void InsertCopyBlocks(
     dynamic selection,
-    CopyResult result)
+    CopyResult result,
+    IProgress<int>? progress = null)
     {
-        // BARU: simpan nama font bawaan sebelum ada yang diketik, untuk
-        // mengembalikannya setelah blok terjemahan/catatan kaki (Arial).
+        if (result == null || result.IsEmpty)
+            return;
+
         string defaultFontName = string.Empty;
 
-        try { defaultFontName = (string)selection.Font.Name; }
-        catch { /* abaikan */ }
+        try
+        {
+            defaultFontName = (string)selection.Font.Name;
+        }
+        catch
+        {
+            // Abaikan jika font tidak dapat dibaca.
+        }
 
-        // BARU: lebar kolom nomor ayat, dihitung SEKALI untuk seluruh kutipan.
         double translationIndent = GetTranslationIndent(result);
+
+        // Menampung seluruh teks sebelum dikirim ke Word.
+        var textBuilder = new StringBuilder();
+
+        // Menyimpan posisi setiap blok untuk proses formatting.
+        var blockRanges = new List<(
+            CopyBlock Block,
+            int Start,
+            int End,
+            int MarkerLength,
+            string TypedText)>();
 
         foreach (CopyBlock block in result.Blocks)
         {
             if (string.IsNullOrWhiteSpace(block.Text))
                 continue;
 
-            //kodenya kalo pake ini terbalik saaat export 
-
-            //int start =
-            //    GetSelectionStart(selection);
-
-            //selection.TypeText(
-            //    block.Text);
-
-            //int end =
-            //    GetSelectionStart(selection);
-
             string textToInsert = block.Text;
-
-            // BARU: panjang nomor ayat di depan teks terjemahan (0 = tidak ada).
-            // Dipakai di bawah untuk mewarnai nomor ayat.
             int markerLength = 0;
 
-            // Handwritten: balik ke urutan logis + paksa kanan-ke-kiri,
-            // supaya saat terpotong jadi 2 baris, awal ayat ada di atas.
+            // Handwritten Arabic.
             if (block.Type == CopyBlockType.Arabic &&
                 IsHandwrittenFont(block.FontFamily))
             {
                 textToInsert = ToLogicalRtlText(block.Text);
             }
 
+            // Informasi surah.
             if (block.Type == CopyBlockType.SurahInfo)
             {
-                textToInsert = "\u202D" + block.Text + "\u202C";
+                textToInsert =
+                    "\u202D" + block.Text + "\u202C";
             }
 
-            // BARU: terjemahan bernomor ayat dan catatan kaki.
+            // Terjemahan dengan nomor ayat.
             if (block.Type == CopyBlockType.Translation &&
                 !string.IsNullOrEmpty(block.Marker))
             {
-                // markerLength = jumlah ANGKA saja (yang ditebalkan);
-                // titik setelahnya tetap huruf biasa.
                 markerLength = block.Marker.Length;
-                textToInsert = block.Marker + ".\t" + block.Text;
+
+                textToInsert =
+                    block.Marker + ".\t" + block.Text;
             }
+            // Catatan kaki.
             else if (block.Type == CopyBlockType.Footnote)
             {
-                // "1) isi" -> "1<TAB>isi", satu paragraf per catatan kaki.
-                textToInsert = BuildFootnoteText(block.Text);
+                textToInsert =
+                    BuildFootnoteText(block.Text);
             }
 
-            int start =
-                GetSelectionStart(selection);
+            // Posisi awal relatif terhadap teks gabungan.
+            int start = textBuilder.Length;
 
-            selection.TypeText(
-                textToInsert); ;
+            textBuilder.Append(textToInsert);
 
-            int end =
-                GetSelectionStart(selection);
+            // Posisi akhir teks blok.
+            int end = textBuilder.Length;
+
+            blockRanges.Add((
+                block,
+                start,
+                end,
+                markerLength,
+                textToInsert));
+
+            // Pertahankan aturan penyambungan antarblok.
+            if (block.JoinWithNext)
+                textBuilder.Append(' ');
+            else
+                textBuilder.Append('\r');
+        }
+
+        if (textBuilder.Length == 0)
+            return;
+
+        // Simpan posisi awal di dokumen Word.
+        int insertionStart = GetSelectionStart(selection);
+
+        // ========================================================
+        // TAHAP 1: KIRIM SELURUH TEKS SEKALI SAJA
+        // ========================================================
+
+        var insertStopwatch = Stopwatch.StartNew();
+
+
+        int nullCount = 0;
+        int controlCount = 0;
+        int firstControlIndex = -1;
+
+        for (int i = 0; i < textBuilder.Length; i++)
+        {
+            char c = textBuilder[i];
+
+            if (c == '\0')
+                nullCount++;
+
+            if (char.IsControl(c) && c != '\r' && c != '\n' && c != '\t')
+            {
+                controlCount++;
+
+                if (firstControlIndex < 0)
+                    firstControlIndex = i;
+            }
+        }
+
+        Debug.WriteLine(
+            $"[WORD TEXT CHECK] TextLength={textBuilder.Length}");
+
+        Debug.WriteLine(
+            $"[WORD TEXT CHECK] NullCount={nullCount}");
+
+        Debug.WriteLine(
+            $"[WORD TEXT CHECK] ControlCount={controlCount}");
+
+        Debug.WriteLine(
+            $"[WORD TEXT CHECK] FirstControlIndex={firstControlIndex}");
+
+        
+
+
+        // Masukkan seluruh teks ke Microsoft Word.
+        selection.TypeText(textBuilder.ToString());
+
+        // Pemeriksaan hasil penyisipan.
+        Debug.WriteLine(
+            $"[WORD INSERT CHECK] TextLength={textBuilder.Length}");
+
+        Debug.WriteLine(
+            $"[WORD INSERT CHECK] SelectionStart={selection.Start}");
+
+        Debug.WriteLine(
+            $"[WORD INSERT CHECK] SelectionEnd={selection.End}");
+
+        Debug.WriteLine(
+            $"[WORD INSERT CHECK] DocumentEnd={selection.Document.Content.End}");
+
+        progress?.Report(5);
+
+        insertStopwatch.Stop();
+
+        Debug.WriteLine(
+            $"[WORD COPY] Waktu memasukkan teks: {insertStopwatch.ElapsedMilliseconds} ms");
+
+        // ========================================================
+        // TAHAP 2: FORMAT SETIAP BLOK BERDASARKAN RENTANGNYA
+        // ========================================================
+
+        var formatStopwatch = Stopwatch.StartNew();
+
+        int arabicGroups = 0;
+
+        for (int i = 0; i < blockRanges.Count;)
+        {
+            var item = blockRanges[i];
+            CopyBlock block = item.Block;
+
+            // Kelompokkan blok Arab berurutan
+            // yang menggunakan font dan ukuran sama.
+            if (block.Type == CopyBlockType.Arabic)
+            {
+                int groupEndIndex = i;
+
+                while (groupEndIndex + 1 < blockRanges.Count)
+                {
+                    var next = blockRanges[groupEndIndex + 1];
+
+                    bool sameFont =
+                        string.Equals(
+                            next.Block.FontFamily,
+                            block.FontFamily,
+                            StringComparison.OrdinalIgnoreCase);
+
+                    bool sameSize =
+                        Math.Abs(next.Block.FontSize - block.FontSize) < 0.001;
+
+                    if (next.Block.Type != CopyBlockType.Arabic ||
+                        !sameFont ||
+                        !sameSize)
+                    {
+                        break;
+                    }
+
+                    groupEndIndex++;
+                }
+
+                var first = blockRanges[i];
+                var last = blockRanges[groupEndIndex];
+
+                int start = insertionStart + first.Start;
+                int end = insertionStart + last.End;
+
+                // Format seluruh kelompok sekaligus.
+                FormatArabicBlock(selection, start, end, block);
+
+                arabicGroups++;
+
+                progress?.Report(
+                    5 + (int)Math.Round(
+                        90.0 * (groupEndIndex + 1) / blockRanges.Count));
+
+                i = groupEndIndex + 1;
+                continue;
+            }
+
+            // Blok selain Arab tetap diformat satu per satu.
+            int blockStart = insertionStart + item.Start;
+            int blockEnd = insertionStart + item.End;
 
             switch (block.Type)
             {
-                case CopyBlockType.Arabic:
-
-                    FormatArabicBlock(
-                        selection,
-                        start,
-                        end,
-                        block);
-
-                    break;
-
-                // BARU: transliterasi Latin. Sama seperti terjemahan
-                // (kiri ke kanan, rata kiri) tetapi dicetak miring.
                 case CopyBlockType.Transliteration:
-
                     FormatTransliterationRange(
                         selection,
-                        start,
-                        end);
-
+                        blockStart,
+                        blockEnd);
                     break;
 
                 case CopyBlockType.Translation:
-
-                    // BARU: nomor ayat di kiri, teks rata kiri-kanan.
                     FormatTranslationBlock(
                         selection,
-                        start,
-                        end,
-                        markerLength,
-                        translationIndent);   // BARU
-
+                        blockStart,
+                        blockEnd,
+                        item.MarkerLength,
+                        translationIndent);
                     break;
 
                 case CopyBlockType.SignLanguage:
-
-                    // BARU: sebelumnya memakai FormatTranslationRange
-                    // sehingga font isyarat tidak pernah dipasang.
                     FormatSignLanguageRange(
                         selection,
-                        start,
-                        end,
+                        blockStart,
+                        blockEnd,
                         block);
-
                     break;
 
                 case CopyBlockType.Footnote:
-
-                    // BARU: kecil, abu-abu, menjorok, tepat di bawah ayatnya.
                     FormatFootnoteBlock(
                         selection,
-                        start,
-                        end,
-                        textToInsert,
-                        translationIndent);   // BARU
-
+                        blockStart,
+                        blockEnd,
+                        item.TypedText,
+                        translationIndent);
                     break;
 
                 case CopyBlockType.SurahInfo:
-
                     FormatReferenceRange(
                         selection,
-                        start,
-                        end);
-
+                        blockStart,
+                        blockEnd);
                     break;
 
                 case CopyBlockType.Separator:
-
                     break;
             }
 
-            // REVISI: blok yang disambung (JoinWithNext) hanya diberi spasi
-            // agar ayat-ayat Arab mengalir dalam satu paragraf.
-            // Blok terakhir pada paragraf tetap memakai paragraf baru.
-            if (block.JoinWithNext)
-                selection.TypeText(" ");
-            else
-                selection.TypeParagraph();
+            progress?.Report(
+    5 + (int)Math.Round(
+        90.0 * (i + 1) / blockRanges.Count));
 
-            // BARU: setelah blok transliterasi (miring), matikan miring
-            // pada posisi kursor. Tanpa ini, paragraf baru mewarisi
-            // cetak miring sehingga ayat Arab / terjemahan berikutnya
-            // ikut miring.
-            // BARU: setelah blok yang memakai miring / warna / indentasi
-            // khusus, kembalikan format posisi kursor ke normal agar blok
-            // berikutnya (Arab, dll.) tidak ikut mewarisinya.
-            if (block.Type == CopyBlockType.Transliteration ||
-                block.Type == CopyBlockType.Translation ||
-                block.Type == CopyBlockType.Footnote)
-            {
-                ResetTypingFormat(selection, defaultFontName);
-            }
+            
+
+            i++;
         }
+
+        formatStopwatch.Stop();
+
+        Debug.WriteLine(
+            $"[WORD COPY] Waktu formatting: {formatStopwatch.ElapsedMilliseconds} ms");
+
+        Debug.WriteLine(
+            $"[WORD COPY] {blockRanges.Count} blok diproses, " +
+            $"{arabicGroups} kelompok Arab diformat.");
+
+        progress?.Report(95);
+
+
     }
+
 
     // ============================================================
     // ARAB ONLY
@@ -842,6 +1030,116 @@ public sealed class WordCopyService
     // FORMAT ARABIC BLOCK
     // ============================================================
 
+    //private static void FormatArabicBlock(
+    //dynamic selection,
+    //int start,
+    //int end,
+    //CopyBlock block)
+    //{
+    //    if (end <= start)
+    //        return;
+
+    //    dynamic document = selection.Document;
+
+    //    var totalWatch = Stopwatch.StartNew();
+
+    //    var watch = Stopwatch.StartNew();
+
+    //    Debug.WriteLine(
+    //$"[WORD RANGE CHECK] Start={start}, End={end}");
+
+    //    Debug.WriteLine(
+    //        $"[WORD RANGE CHECK] DocumentEnd={document.Content.End}");
+
+    //    dynamic range = document.Range(start, end);
+
+    //    Debug.WriteLine(
+    //        $"[WORD FORMAT] Create Range: {watch.ElapsedMilliseconds} ms");
+
+    //    watch.Restart();
+    //    range.ParagraphFormat.ReadingOrder = 0;
+    //    Debug.WriteLine(
+    //        $"[WORD FORMAT] ReadingOrder: {watch.ElapsedMilliseconds} ms");
+
+    //    watch.Restart();
+    //    range.ParagraphFormat.Alignment = 3;
+    //    Debug.WriteLine(
+    //        $"[WORD FORMAT] Alignment: {watch.ElapsedMilliseconds} ms");
+
+    //    if (!string.IsNullOrWhiteSpace(block.FontFamily))
+    //    {
+    //        watch.Restart();
+    //        range.Font.Name = block.FontFamily;
+    //        Debug.WriteLine(
+    //            $"[WORD FORMAT] Font.Name: {watch.ElapsedMilliseconds} ms");
+
+    //        try
+    //        {
+    //            watch.Restart();
+    //            range.Font.NameBi = block.FontFamily;
+    //            Debug.WriteLine(
+    //                $"[WORD FORMAT] Font.NameBi: {watch.ElapsedMilliseconds} ms");
+    //        }
+    //        catch (Exception ex)
+    //        {
+    //            Debug.WriteLine(
+    //                $"[WORD FORMAT] Font.NameBi ERROR: {ex.Message}");
+    //        }
+    //    }
+
+    //    double arabicSize =
+    //        block.FontSize > 0 ? block.FontSize : 18;
+
+    //    watch.Restart();
+    //    range.Font.Size = arabicSize;
+    //    Debug.WriteLine(
+    //        $"[WORD FORMAT] Font.Size: {watch.ElapsedMilliseconds} ms");
+
+    //    try
+    //    {
+    //        watch.Restart();
+    //        range.Font.SizeBi = arabicSize;
+    //        Debug.WriteLine(
+    //            $"[WORD FORMAT] Font.SizeBi: {watch.ElapsedMilliseconds} ms");
+    //    }
+    //    catch (Exception ex)
+    //    {
+    //        Debug.WriteLine(
+    //            $"[WORD FORMAT] Font.SizeBi ERROR: {ex.Message}");
+    //    }
+
+    //    watch.Restart();
+    //    range.ParagraphFormat.SpaceBefore = 0;
+    //    range.ParagraphFormat.SpaceAfter = 6;
+    //    range.ParagraphFormat.LineSpacingRule = 0;
+
+    //    // DIAGNOSTIK: ukur waktu membaca properti Word.
+    //    watch.Restart();
+
+    //    string currentFont = (string)range.Font.Name;
+    //    int currentReadingOrder =
+    //        (int)range.ParagraphFormat.ReadingOrder;
+
+    //    Debug.WriteLine(
+    //        $"[WORD FORMAT] Read Properties: {watch.ElapsedMilliseconds} ms");
+
+    //    Debug.WriteLine(
+    //        $"[WORD FORMAT] Current Font: {currentFont}");
+
+    //    Debug.WriteLine(
+    //        $"[WORD FORMAT] Current ReadingOrder: {currentReadingOrder}");
+
+    //    Debug.WriteLine(
+    //        $"[WORD FORMAT] Paragraph Spacing: {watch.ElapsedMilliseconds} ms");
+
+    //    totalWatch.Stop();
+
+    //    Debug.WriteLine(
+    //        $"[WORD FORMAT] TOTAL: {totalWatch.ElapsedMilliseconds} ms");
+    //}
+
+    // yang lebih cepat mengkutip ayat
+
     private static void FormatArabicBlock(
         dynamic selection,
         int start,
@@ -851,73 +1149,61 @@ public sealed class WordCopyService
         if (end <= start)
             return;
 
-        dynamic range =
-            selection.Document.Range(
-                start,
-                end);
+        var stopwatch = Stopwatch.StartNew();
 
-        // ========================================================
-        // Arabic / RTL
-        // ========================================================
+        dynamic document = selection.Document;
+        dynamic range = document.Range(start, end);
 
-        range.ParagraphFormat.ReadingOrder = 0;
+        // Pengaturan arah dan perataan tulisan Arab.
+        dynamic paragraph = range.ParagraphFormat;
 
-        // ========================================================
-        // Justify
-        // ========================================================
+        paragraph.ReadingOrder = 0;
+        paragraph.Alignment = 3;
 
-        range.ParagraphFormat.Alignment = 3;
-
-        // ========================================================
-        // FONT
-        // ========================================================
+        // Pengaturan font Arab.
+        dynamic font = range.Font;
 
         if (!string.IsNullOrWhiteSpace(block.FontFamily))
         {
-            range.Font.Name =
-                block.FontFamily;
+            font.Name = block.FontFamily;
 
             try
             {
-                range.Font.NameBi =
-                    block.FontFamily;
+                font.NameBi = block.FontFamily;
             }
-            catch
+            catch (Exception ex)
             {
-                // Abaikan jika Word tidak menyediakan NameBi
+                Debug.WriteLine(
+                    "[WORD FORMAT] NameBi tidak tersedia: " + ex.Message);
             }
         }
 
-        // ========================================================
-        // FONT SIZE
-        // ========================================================
-
         double arabicSize =
-            block.FontSize > 0
-                ? block.FontSize
-                : 18;
+            block.FontSize > 0 ? block.FontSize : 18;
 
-        range.Font.Size = arabicSize;
+        font.Size = arabicSize;
 
         try
         {
-            range.Font.SizeBi = arabicSize;
+            font.SizeBi = arabicSize;
         }
-        catch
+        catch (Exception ex)
         {
-            // Abaikan jika Word tidak menyediakan SizeBi
+            Debug.WriteLine(
+                "[WORD FORMAT] SizeBi tidak tersedia: " + ex.Message);
         }
 
-        // ========================================================
-        // SPACING
-        // ========================================================
+        // Pengaturan jarak paragraf.
+        paragraph.SpaceBefore = 0;
+        paragraph.SpaceAfter = 6;
+        paragraph.LineSpacingRule = 0;
 
-        range.ParagraphFormat.SpaceBefore = 0;
-        range.ParagraphFormat.SpaceAfter = 6;
-        range.ParagraphFormat.LineSpacingRule = 0;
+        stopwatch.Stop();
 
-        //range = null;
+        Debug.WriteLine(
+            $"[WORD FORMAT] Arabic block: {stopwatch.ElapsedMilliseconds} ms");
     }
+
 
     // ============================================================
     // FORMAT ARABIC

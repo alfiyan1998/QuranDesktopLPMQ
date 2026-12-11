@@ -397,6 +397,70 @@
 
             </Grid>
 
+
+            <!-- =====================================================
+             LOADING OVERLAY
+             ===================================================== -->
+
+                    <Grid
+            
+            
+            x:Name="LoadingOverlay"
+            Grid.RowSpan="4"
+            Background="Transparent"
+            Visibility="Collapsed"
+            IsHitTestVisible="True">
+
+
+                <Border
+                Width="320"
+                Padding="16"
+                CornerRadius="10"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                VerticalAlignment="Center"
+                HorizontalAlignment="Center">
+
+                                <StackPanel Spacing="10">
+
+                        <TextBlock
+                        x:Name="LoadingPercentText"
+                        Text="Mohon tunggu..."
+                        FontSize="17"
+                        FontWeight="SemiBold"
+                        HorizontalAlignment="Center"/>
+
+                        <ProgressBar
+                        x:Name="CopyProgressBar"
+                        Minimum="0"
+                        Maximum="100"
+                        Value="0"
+                        IsIndeterminate="False"
+                        Height="9"/>
+
+                        <TextBlock
+                        x:Name="LoadingStatusText"
+                        Text="Sedang mengambil data ayat..."
+                        FontSize="12"
+                        Opacity="0.7"
+                        TextAlignment="Center"
+                        TextWrapping="Wrap"/>
+
+                        <TextBlock
+                        x:Name="LoadingInfoText"
+                        Text="Mohon tunggu sebentar."
+                        FontSize="11"
+                        Opacity="0.6"
+                        TextAlignment="Center"
+                        TextWrapping="Wrap"/>
+
+                    </StackPanel>
+
+                </Border>
+
+
+            </Grid>
+
+
         </Grid>
 
     </Border>

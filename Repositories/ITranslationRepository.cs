@@ -30,5 +30,12 @@ namespace QuranKemenag.Repositories
         /// </returns>
         Task<IReadOnlyList<Translation>> GetTranslationsBySurahAsync(
             int surahNumber);
+
+        /// <summary>
+        /// Mengambil terjemahan pada rentang (lintas surah) dengan SATU query,
+        /// diurutkan surah lalu ayat.
+        /// </summary>
+        Task<IReadOnlyList<Translation>> GetTranslationsByRangeAsync(
+            int fromSurah, int fromAyat, int toSurah, int toAyat);
     }
 }

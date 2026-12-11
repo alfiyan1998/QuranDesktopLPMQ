@@ -348,7 +348,7 @@
         Grid.Column="1"
         Text="{Binding DisplayText}"
         FontSize="{Binding ArabicFontSize, ElementName=Root}"
-        LineHeight="78"
+        LineHeight="75"
         TextWrapping="Wrap"
         FlowDirection="RightToLeft"
         TextAlignment="Left"

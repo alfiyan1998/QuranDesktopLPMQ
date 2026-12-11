@@ -1,316 +1,271 @@
 ﻿using QuranKemenag.Models;
 using QuranKemenag.Models.Copy;
 using QuranKemenag.Repositories;
+using QuranKemenag.Services.Text;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace QuranKemenag.Services.Copy;
 
+/// <summary>
+/// Mengambil data ayat untuk fitur Copy/Kutip.
+///
+/// Prinsip:
+/// - Seluruh rentang (termasuk lintas surah) diambil dengan SATU query per
+///   database, BUKAN per ayat dan bukan per surah.
+/// - Handwritten: teks glyph dan kode_font TIAP AYAT dibaca dari
+///   msi_simbol.db, lalu diproses SymbolTextProcessor (aturan yang sama
+///   dengan Reader). Tidak ada pengganti Unicode.
+/// - Tidak memakai ReaderContext, jadi mode Reader yang sedang tampil di
+///   layar tidak pernah diubah selama proses kutipan.
+/// - Hasil divalidasi terhadap jumlah ayat resmi sebelum dikembalikan.
+///   Data parsial tidak pernah dikembalikan; yang ada hanya hasil lengkap
+///   atau <see cref="CopyDataException"/>.
+/// </summary>
 public sealed class QuranCopyService
 {
-    private readonly ReaderContext _readerContext;
+    private readonly IQuranRepository _quranRepository;
+    private readonly ISymbolRepository _symbolRepository;
+    private readonly ISymbolTextProcessor _symbolProcessor;
     private readonly ITranslationRepository _translationRepository;
-
-    // BARU: mengambil transliterasi Latin (Transliterasi.db) untuk kutipan.
     private readonly ITransliterationRepository _transliterationRepository;
 
     public QuranCopyService(
-        ReaderContext readerContext,
+        IQuranRepository quranRepository,
+        ISymbolRepository symbolRepository,
+        ISymbolTextProcessor symbolProcessor,
         ITranslationRepository translationRepository,
-        // BARU: diisi otomatis oleh DI (sudah didaftarkan di App.xaml.cs).
         ITransliterationRepository transliterationRepository)
     {
-        _readerContext =
-            readerContext
-            ?? throw new ArgumentNullException(
-                nameof(readerContext));
+        _quranRepository =
+            quranRepository ?? throw new ArgumentNullException(nameof(quranRepository));
+
+        _symbolRepository =
+            symbolRepository ?? throw new ArgumentNullException(nameof(symbolRepository));
+
+        _symbolProcessor =
+            symbolProcessor ?? throw new ArgumentNullException(nameof(symbolProcessor));
 
         _translationRepository =
-            translationRepository
-            ?? throw new ArgumentNullException(
-                nameof(translationRepository));
+            translationRepository ?? throw new ArgumentNullException(nameof(translationRepository));
 
-        // BARU: pindahkan repository dari parameter ke field.
         _transliterationRepository =
-            transliterationRepository
-            ?? throw new ArgumentNullException(
-                nameof(transliterationRepository));
+            transliterationRepository ?? throw new ArgumentNullException(nameof(transliterationRepository));
     }
 
     /// <summary>
-    /// Mengambil range ayat untuk kebutuhan Copy.
+    /// Mengambil rentang ayat untuk kebutuhan Copy.
     ///
-    /// Contoh:
-    /// Al-Fatihah 1 → Al-Baqarah 5
+    /// Contoh: Yasin 1 -> Yasin 83 = satu query ke tiap database
+    /// (Quran/Symbol, terjemahan, transliterasi), bukan 83 query.
     ///
-    /// Hasil:
-    /// Al-Fatihah 1-7
-    /// Al-Baqarah 1-5
-    ///
-    /// Jika range terbalik:
-    /// Al-Baqarah 1 → Al-Fatihah 3
-    ///
-    /// otomatis dinormalisasi menjadi:
-    /// Al-Fatihah 3 → Al-Baqarah 1
+    /// Rentang terbalik dinormalisasi otomatis.
     /// </summary>
+    /// <exception cref="CopyDataException">
+    /// Rentang tidak valid, ayat hilang/ganda/tidak berurutan, atau glyph
+    /// Handwritten belum tersedia.
+    /// </exception>
     public async Task<IReadOnlyList<Ayat>> GetRangeAsync(
-        int fromSurah,
-        int fromAyah,
-        int toSurah,
-        int toAyah,
-        ArabicCopyFont font)
+    int fromSurah,
+    int fromAyah,
+    int toSurah,
+    int toAyah,
+    ArabicCopyFont font,
+    CancellationToken cancellationToken = default,
+    IProgress<int>? progress = null)
     {
-        // =========================================================
-        // 1. VALIDASI PARAMETER
-        // =========================================================
-
-        if (fromSurah <= 0)
-            throw new ArgumentOutOfRangeException(
-                nameof(fromSurah));
-
-        if (fromAyah <= 0)
-            throw new ArgumentOutOfRangeException(
-                nameof(fromAyah));
-
-        if (toSurah <= 0)
-            throw new ArgumentOutOfRangeException(
-                nameof(toSurah));
-
-        if (toAyah <= 0)
-            throw new ArgumentOutOfRangeException(
-                nameof(toAyah));
-
-        // =========================================================
-        // 2. NORMALISASI RANGE
-        // =========================================================
-        //
-        // Contoh:
-        //
-        // FROM = Al-Baqarah 1
-        // TO   = Al-Fatihah 3
-        //
-        // menjadi:
-        //
-        // FROM = Al-Fatihah 3
-        // TO   = Al-Baqarah 1
-        //
-        // =========================================================
-
+        // 1. Normalisasi rentang terbalik.
         if (fromSurah > toSurah ||
-            (fromSurah == toSurah &&
-             fromAyah > toAyah))
+            (fromSurah == toSurah && fromAyah > toAyah))
         {
-            (
-                fromSurah,
-                toSurah
-            ) =
-            (
-                toSurah,
-                fromSurah
-            );
-
-            (
-                fromAyah,
-                toAyah
-            ) =
-            (
-                toAyah,
-                fromAyah
-            );
+            (fromSurah, toSurah) = (toSurah, fromSurah);
+            (fromAyah, toAyah) = (toAyah, fromAyah);
         }
 
-        // =========================================================
-        // 3. TENTUKAN MODE ARAB
-        // =========================================================
+        // 2. Validasi rentang terhadap jumlah ayat resmi (sebelum menyentuh DB).
+        CopyIntegrityValidator.ValidateRange(
+            fromSurah, fromAyah, toSurah, toAyah);
 
-        var readerMode =
-            font == ArabicCopyFont.Handwritten
-                ? ReaderMode.Symbol
-                : ReaderMode.Unicode;
+        cancellationToken.ThrowIfCancellationRequested();
 
-        // Simpan mode aplikasi sebelum proses copy.
-        var previousMode =
-            _readerContext.CurrentMode;
+        bool handwritten = font == ArabicCopyFont.Handwritten;
 
-        try
+        var stopwatch = Stopwatch.StartNew();
+
+        // 3. Ambil semua data sekaligus. Keempat sumber berbeda file DB dan
+        //    memakai koneksi masing-masing, jadi aman dijalankan bersamaan.
+        //    Unicode selalu diambil: sumber Arab (mode Unicode) atau sumber
+        //    Isyarat (mode Handwritten).
+        var unicodeTask =
+            _quranRepository.GetAyatByRangeAsync(
+                fromSurah, fromAyah, toSurah, toAyah);
+
+        var symbolTask =
+            handwritten
+                ? _symbolRepository.GetAyatByRangeAsync(
+                    fromSurah, fromAyah, toSurah, toAyah)
+                : Task.FromResult<IReadOnlyList<AyatSymbol>>(
+                    Array.Empty<AyatSymbol>());
+
+        var translationTask =
+            _translationRepository.GetTranslationsByRangeAsync(
+                fromSurah, fromAyah, toSurah, toAyah);
+
+        var transliterationTask =
+            _transliterationRepository.GetByRangeAsync(
+                fromSurah, fromAyah, toSurah, toAyah);
+
+        // Pantau penyelesaian setiap query database.
+        int completedQueries = 0;
+
+        void ReportQueryProgress()
         {
-            // =====================================================
-            // 4. AKTIFKAN MODE SESUAI FONT YANG DIPILIH USER
-            // =====================================================
+            completedQueries++;
 
-            _readerContext.SetMode(
-                readerMode);
+            int percentage = 10 + (completedQueries * 40 / 4);
 
-            var result =
-                new List<Ayat>();
+            progress?.Report(percentage);
 
-            // =====================================================
-            // 5. AMBIL SETIAP SURAH DALAM RANGE
-            // =====================================================
+            Debug.WriteLine(
+                $"[COPY PROGRESS] Query selesai: " +
+                $"{completedQueries}/4 ({percentage}%)");
+        }
 
-            for (
-                int surahNumber = fromSurah;
-                surahNumber <= toSurah;
-                surahNumber++)
-            {
-                var ayats =
-                    await _readerContext
-                        .GetAyatAsync(
-                            surahNumber);
 
-                if (ayats is null ||
-                    ayats.Count == 0)
-                {
-                    continue;
-                }
+        // Daftar task database yang benar-benar digunakan.
+        List<Task> queryTasks = new()
+{
+    unicodeTask,
+    translationTask,
+    transliterationTask
+};
 
-                // =================================================
-                // 6. TENTUKAN BATAS AYAT
-                // =================================================
+        // Data simbol hanya diperlukan untuk font Handwritten.
+        if (handwritten)
+        {
+            queryTasks.Add(symbolTask);
+        }
 
-                int firstAyah =
-                    surahNumber == fromSurah
-                        ? fromAyah
-                        : 1;
+        // Pantau penyelesaian setiap query.
+        while (queryTasks.Any(task => !task.IsCompleted))
+        {
+            var completedTask = await Task.WhenAny(
+                queryTasks.Where(task => !task.IsCompleted));
 
-                int lastAyah =
-                    surahNumber == toSurah
-                        ? toAyah
-                        : int.MaxValue;
+            await completedTask.ConfigureAwait(false);
 
-                // =================================================
-                // 7. FILTER AYAT
-                // =================================================
+            completedQueries++;
 
-                var selectedAyats =
-                    ayats
-                        .Where(a =>
-                            a.AyatNumber >= firstAyah &&
-                            a.AyatNumber <= lastAyah)
-                        .OrderBy(a => a.AyatNumber)
-                        .ToList();
+            int percentage = 10 +
+                (completedQueries * 40 / queryTasks.Count);
 
-                // =================================================
-                // 8. AMBIL TERJEMAHAN SETIAP AYAT
-                // =================================================
-                //
-                // Repository project Anda menggunakan:
-                //
-                // GetTranslationAsync(
-                //     surahNumber,
-                //     ayatNumber)
-                //
-                // bukan GetTranslationsBySurahAsync().
-                //
-                // =================================================
+            progress?.Report(percentage);
 
-                // =================================================
-                // // 8a. AMBIL TRANSLITERASI SATU SURAH (BARU)
-                // =================================================
-                //
-                // Transliterasi diambil SEKALI per surah (bukan per ayat)
-                // lalu dicocokkan dengan nomor ayat lewat Dictionary.
-                // Transliterasi selalu ikut disiapkan; formatter yang
-                // menentukan tampil atau tidaknya sesuai centang user.
-                //
-                // =================================================
+            Debug.WriteLine(
+                $"[COPY PROGRESS] Query selesai: " +
+                $"{completedQueries}/{queryTasks.Count} ({percentage}%)");
+        }
 
-                var transliterationByAyat =
-                    new Dictionary<int, string>();
+        // Pastikan seluruh task selesai dengan sukses.
+        await Task.WhenAll(queryTasks).ConfigureAwait(false);
 
-                var transliterations =
-                    await _transliterationRepository
-                        .GetBySurahAsync(
-                            surahNumber);
 
-                foreach (var item in transliterations)
-                {
-                    transliterationByAyat[item.Ayat] =
-                        item.Teks;
-                }
+        long fetchMs = stopwatch.ElapsedMilliseconds;
 
-                foreach (var ayat in selectedAyats)
-                {
-                    // BARU: isi Ayat.Transliterasi. Jika tidak ada
-                    // datanya, kosongkan agar tidak membawa nilai lama.
-                    ayat.Transliterasi =
-                        transliterationByAyat.TryGetValue(
-                            ayat.AyatNumber,
-                            out var latin)
-                            ? latin
-                            : string.Empty;
+        cancellationToken.ThrowIfCancellationRequested();
 
-                    var translation =
-                        await _translationRepository
-                            .GetTranslationAsync(
-                                surahNumber,
-                                ayat.AyatNumber);
+        var unicode = unicodeTask.Result;
 
-                    // =================================================
-                    // 9. MASUKKAN TERJEMAHAN
-                    // =================================================
+        // 4. Sumber Arab.
+        //    Unicode    : baris dari quran.kemenag apa adanya.
+        //    Handwritten: baris dari msi_simbol.db (glyph + kode_font tiap
+        //                 ayat) diproses SymbolTextProcessor; Isyarat
+        //                 dilengkapi dari quran.kemenag. Ayat yang tidak ada
+        //                 di msi_simbol.db TIDAK ditambah dari Unicode.
+        List<Ayat> ayats;
 
-                    if (translation is not null)
-                    {
-                        ayat.Terjemahan =
-                            translation.Text;
-
-                        ayat.NoFn =
-                            translation.NoFn;
-
-                        ayat.TextFn =
-                            translation.TextFn
-                            ?? string.Empty;
-                    }
-                    else
-                    {
-                        // Pastikan tidak membawa nilai lama.
-                        ayat.Terjemahan =
-                            string.Empty;
-
-                        ayat.NoFn =
-                            null;
-
-                        ayat.TextFn =
-                            string.Empty;
-                    }
-
-                    result.Add(ayat);
-                }
-            }
-
-            // =====================================================
-            // 10. URUTKAN HASIL FINAL
-            // =====================================================
-
-            return result
-                .OrderBy(a => a.Surah)
-                .ThenBy(a => a.AyatNumber)
+        if (handwritten)
+        {
+            ayats = _symbolProcessor
+                .Process(symbolTask.Result)
                 .ToList();
-        }
-        finally
-        {
-            // =====================================================
-            // 11. KEMBALIKAN MODE READER
-            // =====================================================
-            //
-            // Misalnya sebelum copy aplikasi sedang:
-            //
-            // Unicode
-            //
-            // User memilih:
-            //
-            // Handwritten
-            //
-            // Setelah proses selesai, ReaderContext dikembalikan
-            // ke mode sebelumnya.
-            //
-            // =====================================================
 
-            _readerContext.SetMode(
-                previousMode);
+            var isyaratByAyat =
+                new Dictionary<(int, int), string>(unicode.Count);
+
+            foreach (var u in unicode)
+                isyaratByAyat[(u.Surah, u.AyatNumber)] = u.Isyarat ?? string.Empty;
+
+            foreach (var a in ayats)
+            {
+                a.Isyarat =
+                    isyaratByAyat.TryGetValue((a.Surah, a.AyatNumber), out var isyarat)
+                        ? isyarat
+                        : string.Empty;
+            }
         }
+        else
+        {
+            ayats = unicode.ToList();
+        }
+
+        // 5. Validasi kelengkapan SEBELUM digabung dan diformat.
+        CopyIntegrityValidator.Validate(
+            ayats,
+            fromSurah,
+            fromAyah,
+            toSurah,
+            toAyah,
+            requireGlyph: handwritten);
+
+        // 6. Gabungkan terjemahan dan transliterasi lewat Dictionary
+        //    (terjemahan yang tidak ada TIDAK dianggap ayat hilang).
+        var translationByAyat =
+            new Dictionary<(int, int), Translation>(translationTask.Result.Count);
+
+        foreach (var t in translationTask.Result)
+            translationByAyat[(t.Sura, t.Aya)] = t;
+
+        var transliterationByAyat =
+            new Dictionary<(int, int), string>(transliterationTask.Result.Count);
+
+        foreach (var t in transliterationTask.Result)
+            transliterationByAyat[(t.Surah, t.Ayat)] = t.Teks;
+
+        foreach (var ayat in ayats)
+        {
+            var key = (ayat.Surah, ayat.AyatNumber);
+
+            ayat.Transliterasi =
+                transliterationByAyat.TryGetValue(key, out var latin)
+                    ? latin
+                    : string.Empty;
+
+            if (translationByAyat.TryGetValue(key, out var translation))
+            {
+                ayat.Terjemahan = translation.Text;
+                ayat.NoFn = translation.NoFn;
+                ayat.TextFn = translation.TextFn ?? string.Empty;
+            }
+            else
+            {
+                ayat.Terjemahan = string.Empty;
+                ayat.NoFn = null;
+                ayat.TextFn = string.Empty;
+            }
+        }
+
+#if DEBUG
+        Debug.WriteLine(
+            $"[COPY DATA] {fromSurah}:{fromAyah}-{toSurah}:{toAyah} " +
+            $"ayat={ayats.Count} font={font} " +
+            $"fetch={fetchMs}ms total={stopwatch.ElapsedMilliseconds}ms");
+#endif
+
+        return ayats;
     }
 }

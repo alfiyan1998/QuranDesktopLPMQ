@@ -253,6 +253,38 @@ ORDER BY surah ASC, ayat ASC;";
         return list;
     }
 
+    public async Task<IReadOnlyList<Ayat>> GetAyatByRangeAsync(
+        int fromSurah, int fromAyat, int toSurah, int toAyat)
+    {
+        const string sql = @"
+SELECT
+    id,
+    surah,
+    ayat AS AyatNumber,
+    juz,
+    halaman AS Halaman,
+    teks,
+    gundul,
+    isyarat
+FROM quran
+WHERE (surah > @FromSurah OR (surah = @FromSurah AND ayat >= @FromAyat))
+  AND (surah < @ToSurah   OR (surah = @ToSurah   AND ayat <= @ToAyat))
+ORDER BY surah ASC, ayat ASC;";
+
+        await using var connection =
+            await _databaseService
+                .OpenConnectionAsync(DatabaseType.QuranKemenag)
+                .ConfigureAwait(false);
+
+        var rows = await connection
+            .QueryAsync<Ayat>(
+                sql,
+                new { FromSurah = fromSurah, FromAyat = fromAyat, ToSurah = toSurah, ToAyat = toAyat })
+            .ConfigureAwait(false);
+
+        return rows.ToList();
+    }
+
     public async Task<Ayat?> GetAyatAsync(
     int surahNumber,
     int ayatNumber)

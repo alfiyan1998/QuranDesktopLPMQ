@@ -56,6 +56,7 @@ public sealed class DatabaseService
         // Menampilkan path fisik LENGKAP dan kapan file terakhir diubah,
         // supaya kita bisa pastikan aplikasi membaca file yang benar-benar
         // sudah Anda update (bukan salinan lama di folder build).
+#if DEBUG
         if (File.Exists(path))
         {
             var lastModified = File.GetLastWriteTime(path);
@@ -63,10 +64,7 @@ public sealed class DatabaseService
                 $"[DB PATH] {type} => {path} " +
                 $"(terakhir diubah: {lastModified:yyyy-MM-dd HH:mm:ss})");
         }
-        else
-        {
-            Debug.WriteLine($"[DB PATH] {type} => {path} (FILE TIDAK DITEMUKAN)");
-        }
+#endif
         // ===== AKHIR DIAGNOSTIK =====
 
         if (!File.Exists(path))

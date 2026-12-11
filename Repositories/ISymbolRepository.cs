@@ -38,4 +38,12 @@ public interface ISymbolRepository
     /// Null jika ayat ini belum ada datanya di msi_simbol.db.
     /// </summary>
     Task<AyatSymbol?> GetAyatAsync(int surahNumber, int ayatNumber);
+
+    /// <summary>
+    /// Mengambil SEMUA ayat simbol pada rentang (lintas surah) dengan SATU
+    /// query dari msi_simbol.db, termasuk kode_font tiap ayat.
+    /// Hanya ayat yang benar-benar ada di database yang dikembalikan.
+    /// </summary>
+    Task<IReadOnlyList<AyatSymbol>> GetAyatByRangeAsync(
+        int fromSurah, int fromAyat, int toSurah, int toAyat);
 }
