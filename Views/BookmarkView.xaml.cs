@@ -22,7 +22,11 @@ public sealed partial class BookmarkView : UserControl
 
     public BookmarkView()
     {
+        App.WriteStartupLog("BookmarkView: InitializeComponent START");
+
         InitializeComponent();
+
+        App.WriteStartupLog("BookmarkView: InitializeComponent SUCCESS");
 
         BookmarkFilterComboBox.SelectionChanged +=
             BookmarkFilterComboBox_SelectionChanged;
@@ -34,6 +38,8 @@ public sealed partial class BookmarkView : UserControl
             App.Services?.GetService<BookmarkService>();
 
         Loaded += BookmarkView_Loaded;
+
+        App.WriteStartupLog("BookmarkView: Constructor SUCCESS");
     }
 
     private async void BookmarkView_Loaded(

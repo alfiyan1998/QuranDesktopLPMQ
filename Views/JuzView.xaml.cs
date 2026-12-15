@@ -23,12 +23,20 @@ public sealed partial class JuzView : Page
 
     public JuzView()
     {
+        App.WriteStartupLog("JuzView: InitializeComponent START");
+
         InitializeComponent();
+
+        App.WriteStartupLog("JuzView: InitializeComponent SUCCESS");
 
         _juzRepository =
             App.Services!.GetRequiredService<JuzRepository>();
 
+        App.WriteStartupLog("JuzView: JuzRepository resolved");
+
         Loaded += JuzView_Loaded;
+
+        App.WriteStartupLog("JuzView: Constructor SUCCESS");
     }
 
     private async void JuzView_Loaded(

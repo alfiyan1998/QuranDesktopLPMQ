@@ -15,6 +15,7 @@ using QuranKemenag.ViewModels;
 using QuranKemenag.ViewModels.Page;
 using System;
 using System.Diagnostics;
+using System.IO;
 
 
 namespace QuranKemenag;
@@ -35,8 +36,11 @@ public partial class App : Application
 
     public App()
     {
+        WriteStartupLog("App constructor: START");
         InitializeComponent();
+        WriteStartupLog("App InitializeComponent: SUCCESS");
         ConfigureServices();
+        WriteStartupLog("ConfigureServices: SUCCESS");
     }
 
     private void ConfigureServices()
@@ -251,25 +255,35 @@ public partial class App : Application
     }
 
 
-    protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
+    protected override void OnLaunched(
+    Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
-        #if DEBUG
-            QuranKemenag.Services.Page.QuranPageServiceDebugTest.Run();
-        #endif
+        WriteStartupLog("OnLaunched: START");
+
         if (Services is null)
         {
-            throw new InvalidOperationException("DI container belum dikonfigurasi. ConfigureServices harus dipanggil sebelum membuat window.");
+            WriteStartupLog("ERROR: Services is NULL");
+
+            throw new InvalidOperationException(
+                "DI container belum dikonfigurasi.");
         }
 
-        // Kick off a fire-and-forget integration test for the symbol repository.
-        // This runs in background and writes output to the Debug Output window.
-        // It does not block or change UI startup.
+        WriteStartupLog("Services tersedia");
+
         _ = TestSymbolRepositoryAsync();
         _ = InitializeBookmarkDatabaseAsync();
 
+        WriteStartupLog("Membuat MainWindow");
+
         _mainWindow = new MainWindow();
+
+        WriteStartupLog("MainWindow berhasil dibuat");
+
         MainAppWindow = _mainWindow as MainWindow;
+
         _mainWindow.Activate();
+
+        WriteStartupLog("MainWindow Activate dipanggil");
     }
 
 
@@ -432,6 +446,24 @@ public partial class App : Application
         catch (Exception ex)
         {
             Debug.WriteLine(ex.ToString());
+        }
+    }
+
+    internal static void WriteStartupLog(string message)
+    {
+        try
+        {
+            string logPath = Path.Combine(
+                AppContext.BaseDirectory,
+                "startup.log");
+
+            File.AppendAllText(
+                logPath,
+                $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} | {message}{Environment.NewLine}");
+        }
+        catch
+        {
+            // Logging tidak boleh menghentikan aplikasi.
         }
     }
 }

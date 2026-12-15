@@ -17,9 +17,16 @@ public sealed partial class HomeView : UserControl
 
     public HomeView()
     {
-        this.InitializeComponent();
+        App.WriteStartupLog("HomeView: InitializeComponent START");
+
+        InitializeComponent();
+
+        App.WriteStartupLog("HomeView: InitializeComponent SUCCESS");
+
         Loaded += HomeView_Loaded;
         _bookmarkService = App.Services?.GetService<BookmarkService>();
+
+        App.WriteStartupLog("HomeView: Constructor SUCCESS");
     }
 
     private void LoadLastReadingPosition()

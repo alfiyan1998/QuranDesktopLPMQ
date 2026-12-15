@@ -34,7 +34,11 @@ public sealed partial class ToolbarView : UserControl
 
     public ToolbarView()
     {
+        App.WriteStartupLog("ToolbarView constructor START");
+
         this.InitializeComponent();
+
+        App.WriteStartupLog("ToolbarView InitializeComponent SUCCESS");
     }
        
 

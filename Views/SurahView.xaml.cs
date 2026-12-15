@@ -13,7 +13,11 @@ public sealed partial class SurahView : UserControl
 
     public SurahView()
     {
+        App.WriteStartupLog("SurahView: InitializeComponent START");
+
         InitializeComponent();
+
+        App.WriteStartupLog("SurahView: InitializeComponent SUCCESS");
     }
 
     /// <summary>

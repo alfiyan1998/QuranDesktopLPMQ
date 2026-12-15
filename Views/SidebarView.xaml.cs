@@ -25,7 +25,11 @@ public sealed partial class SidebarView : UserControl
 
     public SidebarView()
     {
+        App.WriteStartupLog("SidebarView constructor START");
+
         this.InitializeComponent();
+
+        App.WriteStartupLog("SidebarView InitializeComponent SUCCESS");
     }
 
     //TENTANG APLIKASI 

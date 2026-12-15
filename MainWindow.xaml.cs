@@ -9,6 +9,7 @@ using QuranKemenag.ViewModels;
 using QuranKemenag.Views;
 using QuranKemenag.Views.Copy;
 using System;
+using System.IO;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -36,7 +37,16 @@ public sealed partial class MainWindow : Window
 
     public MainWindow()
     {
+        File.AppendAllText(
+        Path.Combine(AppContext.BaseDirectory, "startup.log"),
+        $"{DateTime.Now:HH:mm:ss.fff} | MainWindow InitializeComponent START{Environment.NewLine}");
+
         this.InitializeComponent();
+
+        File.AppendAllText(
+        Path.Combine(AppContext.BaseDirectory, "startup.log"),
+        $"{DateTime.Now:HH:mm:ss.fff} | MainWindow InitializeComponent SUCCESS{Environment.NewLine}");
+
 
         //TestMushafLayout();
 

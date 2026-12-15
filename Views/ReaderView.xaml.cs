@@ -13,6 +13,7 @@ using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Linq;
+using System.IO;
 using System.Diagnostics;
 using SQLitePCL;
 
@@ -38,11 +39,17 @@ public sealed partial class ReaderView : UserControl
 
     public ReaderView()
     {
+        App.WriteStartupLog("ReaderView: InitializeComponent START");
+
         InitializeComponent();
+
+        App.WriteStartupLog("ReaderView: InitializeComponent SUCCESS");
 
         Loaded += ReaderView_Loaded;
         Unloaded += ReaderView_Unloaded;
         DataContextChanged += ReaderView_DataContextChanged;
+
+        App.WriteStartupLog("ReaderView: Constructor SUCCESS");
     }
 
 
