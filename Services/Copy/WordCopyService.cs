@@ -186,6 +186,8 @@ public sealed class WordCopyService
         bool createdNewWord = false;
         bool originalScreenUpdating = true;
         bool screenUpdatingChanged = false;
+        bool originalPagination = true;
+        bool paginationChanged = false;
 
         Exception? processingError = null;
 
@@ -227,10 +229,23 @@ public sealed class WordCopyService
                 app.Visible = false;
             }
 
-            // 4. Matikan pembaruan tampilan sementara.
+            // 4. Matikan pembaruan tampilan dan pagination latar belakang sementara
+            // agar Word tidak macet saat memformat rentang besar Arab/Unicode.
             originalScreenUpdating = (bool)app.ScreenUpdating;
             app.ScreenUpdating = false;
             screenUpdatingChanged = true;
+
+            try
+            {
+                originalPagination = (bool)app.Options.Pagination;
+                app.Options.Pagination = false;
+                paginationChanged = true;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(
+                    "[WORD COPY] Gagal menonaktifkan Pagination: " + ex.Message);
+            }
 
             // 5. Gunakan dokumen aktif atau buat dokumen baru.
             dynamic documents = app.Documents;
@@ -278,7 +293,22 @@ public sealed class WordCopyService
         }
         finally
         {
-            // 8. Kembalikan pembaruan tampilan Word.
+            // 8. Kembalikan pagination dan pembaruan tampilan Word.
+            if (paginationChanged && wordApp != null)
+            {
+                try
+                {
+                    dynamic app = wordApp;
+                    app.Options.Pagination = originalPagination;
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine(
+                        "[WORD COPY] Gagal mengembalikan Pagination: "
+                        + ex.Message);
+                }
+            }
+
             if (screenUpdatingChanged && wordApp != null)
             {
                 try
@@ -414,14 +444,35 @@ public sealed class WordCopyService
                    StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string ToLogicalRtlText(string text)
+    // Glyph Handwritten (PUA U+E000-F8FF) tetap ditata Word kiri-ke-kanan
+    // walaupun paragraf memakai <w:bidi/> dan run memakai <w:rtl/>; akibatnya
+    // urutan ayat dan titik potong baris ikut terbalik. Menyisipkan RLM
+    // (U+200F) setelah tiap glyph membuat Word menatanya kanan-ke-kiri
+    // seperti teks Arab biasa.
+    //
+    // block.Text sudah dalam urutan visual (SymbolTextProcessor membaliknya
+    // supaya cocok dengan Canvas WinUI), jadi dibalik dulu agar kembali ke
+    // urutan baca dari database.
+    private static string ToHandwrittenRtlText(string text)
     {
         char[] chars = text.Trim().ToCharArray();
 
         Array.Reverse(chars);
 
-        // U+202E = paksa kanan-ke-kiri, U+202C = akhiri.
-        return "\u202E" + new string(chars) + "\u202C";
+        var sb = new StringBuilder(chars.Length * 2 + 1);
+
+        foreach (char c in chars)
+        {
+            sb.Append(c);
+
+            // Hanya glyph PUA yang perlu penanda arah; spasi/NBSP dibiarkan.
+            if (c >= '\uE000' && c <= '\uF8FF')
+                sb.Append('\u200F');
+        }
+
+        sb.Append('\u200F');
+
+        return sb.ToString();
     }
 
     // ============================================================
@@ -431,300 +482,293 @@ public sealed class WordCopyService
 
 
     private static void InsertCopyBlocks(
-    dynamic selection,
-    CopyResult result,
-    IProgress<int>? progress = null)
+        dynamic selection,
+        CopyResult result,
+        IProgress<int>? progress = null)
     {
         if (result == null || result.IsEmpty)
             return;
 
-        string defaultFontName = string.Empty;
-
-        try
-        {
-            defaultFontName = (string)selection.Font.Name;
-        }
-        catch
-        {
-            // Abaikan jika font tidak dapat dibaca.
-        }
-
         double translationIndent = GetTranslationIndent(result);
 
-        // Menampung seluruh teks sebelum dikirim ke Word.
-        var textBuilder = new StringBuilder();
+        var buildStopwatch = Stopwatch.StartNew();
+        string flatOpcXml = BuildFlatOpcXml(result, translationIndent);
+        buildStopwatch.Stop();
 
-        // Menyimpan posisi setiap blok untuk proses formatting.
-        var blockRanges = new List<(
-            CopyBlock Block,
-            int Start,
-            int End,
-            int MarkerLength,
-            string TypedText)>();
-
-        foreach (CopyBlock block in result.Blocks)
-        {
-            if (string.IsNullOrWhiteSpace(block.Text))
-                continue;
-
-            string textToInsert = block.Text;
-            int markerLength = 0;
-
-            // Handwritten Arabic.
-            if (block.Type == CopyBlockType.Arabic &&
-                IsHandwrittenFont(block.FontFamily))
-            {
-                textToInsert = ToLogicalRtlText(block.Text);
-            }
-
-            // Informasi surah.
-            if (block.Type == CopyBlockType.SurahInfo)
-            {
-                textToInsert =
-                    "\u202D" + block.Text + "\u202C";
-            }
-
-            // Terjemahan dengan nomor ayat.
-            if (block.Type == CopyBlockType.Translation &&
-                !string.IsNullOrEmpty(block.Marker))
-            {
-                markerLength = block.Marker.Length;
-
-                textToInsert =
-                    block.Marker + ".\t" + block.Text;
-            }
-            // Catatan kaki.
-            else if (block.Type == CopyBlockType.Footnote)
-            {
-                textToInsert =
-                    BuildFootnoteText(block.Text);
-            }
-
-            // Posisi awal relatif terhadap teks gabungan.
-            int start = textBuilder.Length;
-
-            textBuilder.Append(textToInsert);
-
-            // Posisi akhir teks blok.
-            int end = textBuilder.Length;
-
-            blockRanges.Add((
-                block,
-                start,
-                end,
-                markerLength,
-                textToInsert));
-
-            // Pertahankan aturan penyambungan antarblok.
-            if (block.JoinWithNext)
-                textBuilder.Append(' ');
-            else
-                textBuilder.Append('\r');
-        }
-
-        if (textBuilder.Length == 0)
+        if (string.IsNullOrEmpty(flatOpcXml))
             return;
 
-        // Simpan posisi awal di dokumen Word.
-        int insertionStart = GetSelectionStart(selection);
+        progress?.Report(30);
 
-        // ========================================================
-        // TAHAP 1: KIRIM SELURUH TEKS SEKALI SAJA
-        // ========================================================
-
+        // Satu panggilan COM InsertXML menggantikan TypeText + ribuan panggilan
+        // Range/Font/ParagraphFormat, dan menghindari bug hang BiDi Word akibat
+        // karakter kontrol RLO (\u202E...\u202C) pada font glyph Handwritten.
         var insertStopwatch = Stopwatch.StartNew();
-
-
-        int nullCount = 0;
-        int controlCount = 0;
-        int firstControlIndex = -1;
-
-        for (int i = 0; i < textBuilder.Length; i++)
-        {
-            char c = textBuilder[i];
-
-            if (c == '\0')
-                nullCount++;
-
-            if (char.IsControl(c) && c != '\r' && c != '\n' && c != '\t')
-            {
-                controlCount++;
-
-                if (firstControlIndex < 0)
-                    firstControlIndex = i;
-            }
-        }
-
-        Debug.WriteLine(
-            $"[WORD TEXT CHECK] TextLength={textBuilder.Length}");
-
-        Debug.WriteLine(
-            $"[WORD TEXT CHECK] NullCount={nullCount}");
-
-        Debug.WriteLine(
-            $"[WORD TEXT CHECK] ControlCount={controlCount}");
-
-        Debug.WriteLine(
-            $"[WORD TEXT CHECK] FirstControlIndex={firstControlIndex}");
-
-        
-
-
-        // Masukkan seluruh teks ke Microsoft Word.
-        selection.TypeText(textBuilder.ToString());
-
-        // Pemeriksaan hasil penyisipan.
-        Debug.WriteLine(
-            $"[WORD INSERT CHECK] TextLength={textBuilder.Length}");
-
-        Debug.WriteLine(
-            $"[WORD INSERT CHECK] SelectionStart={selection.Start}");
-
-        Debug.WriteLine(
-            $"[WORD INSERT CHECK] SelectionEnd={selection.End}");
-
-        Debug.WriteLine(
-            $"[WORD INSERT CHECK] DocumentEnd={selection.Document.Content.End}");
-
-        progress?.Report(5);
-
+        selection.InsertXML(flatOpcXml);
         insertStopwatch.Stop();
 
         Debug.WriteLine(
-            $"[WORD COPY] Waktu memasukkan teks: {insertStopwatch.ElapsedMilliseconds} ms");
+            $"[WORD COPY] Build XML: {buildStopwatch.ElapsedMilliseconds} ms, " +
+            $"InsertXML: {insertStopwatch.ElapsedMilliseconds} ms, " +
+            $"XmlLength: {flatOpcXml.Length}");
 
-        // ========================================================
-        // TAHAP 2: FORMAT SETIAP BLOK BERDASARKAN RENTANGNYA
-        // ========================================================
+        progress?.Report(95);
+    }
 
-        var formatStopwatch = Stopwatch.StartNew();
+    private static string BuildFlatOpcXml(
+        CopyResult result,
+        double translationIndent)
+    {
+        var body = new StringBuilder(result.Blocks.Count * 180);
+        bool hasContent = false;
+        bool inArabicParagraph = false;
 
-        int arabicGroups = 0;
-
-        for (int i = 0; i < blockRanges.Count;)
+        foreach (CopyBlock block in result.Blocks)
         {
-            var item = blockRanges[i];
-            CopyBlock block = item.Block;
-
-            // Kelompokkan blok Arab berurutan
-            // yang menggunakan font dan ukuran sama.
-            if (block.Type == CopyBlockType.Arabic)
+            if (block.Type == CopyBlockType.Separator ||
+                string.IsNullOrWhiteSpace(block.Text))
             {
-                int groupEndIndex = i;
-
-                while (groupEndIndex + 1 < blockRanges.Count)
+                if (inArabicParagraph && !block.JoinWithNext)
                 {
-                    var next = blockRanges[groupEndIndex + 1];
-
-                    bool sameFont =
-                        string.Equals(
-                            next.Block.FontFamily,
-                            block.FontFamily,
-                            StringComparison.OrdinalIgnoreCase);
-
-                    bool sameSize =
-                        Math.Abs(next.Block.FontSize - block.FontSize) < 0.001;
-
-                    if (next.Block.Type != CopyBlockType.Arabic ||
-                        !sameFont ||
-                        !sameSize)
-                    {
-                        break;
-                    }
-
-                    groupEndIndex++;
+                    body.Append("</w:p>");
+                    inArabicParagraph = false;
                 }
-
-                var first = blockRanges[i];
-                var last = blockRanges[groupEndIndex];
-
-                int start = insertionStart + first.Start;
-                int end = insertionStart + last.End;
-
-                // Format seluruh kelompok sekaligus.
-                FormatArabicBlock(selection, start, end, block);
-
-                arabicGroups++;
-
-                progress?.Report(
-                    5 + (int)Math.Round(
-                        90.0 * (groupEndIndex + 1) / blockRanges.Count));
-
-                i = groupEndIndex + 1;
                 continue;
             }
 
-            // Blok selain Arab tetap diformat satu per satu.
-            int blockStart = insertionStart + item.Start;
-            int blockEnd = insertionStart + item.End;
+            hasContent = true;
+
+            if (block.Type == CopyBlockType.Arabic)
+            {
+                if (!inArabicParagraph)
+                {
+                    body.Append(
+                        "<w:p><w:pPr><w:bidi/><w:jc w:val=\"both\"/>" +
+                        "<w:spacing w:before=\"0\" w:after=\"120\" w:line=\"240\" w:lineRule=\"auto\"/>" +
+                        "</w:pPr>");
+                    inArabicParagraph = true;
+                }
+
+                // Glyph Handwritten ditata Word kiri-ke-kanan walaupun paragraf
+                // memakai <w:bidi/> dan run memakai <w:rtl/>, sehingga urutan ayat
+                // dan titik potong baris ikut terbalik. ToHandwrittenRtlText
+                // menyisipkan RLM agar Word menatanya kanan-ke-kiri.
+                string text = IsHandwrittenFont(block.FontFamily)
+                    ? ToHandwrittenRtlText(block.Text)
+                    : block.Text;
+
+                if (block.JoinWithNext)
+                    text += " ";
+
+                double sizePt = block.FontSize > 0 ? block.FontSize : 18;
+                int halfPoints = (int)Math.Round(sizePt * 2);
+
+                body.Append("<w:r><w:rPr>");
+                AppendFontXml(body, block.FontFamily);
+                body.Append($"<w:sz w:val=\"{halfPoints}\"/><w:szCs w:val=\"{halfPoints}\"/><w:rtl/>");
+                body.Append("</w:rPr><w:t xml:space=\"preserve\">");
+                AppendEscapedXmlText(body, text);
+                body.Append("</w:t></w:r>");
+
+                if (!block.JoinWithNext)
+                {
+                    body.Append("</w:p>");
+                    inArabicParagraph = false;
+                }
+                continue;
+            }
+
+            if (inArabicParagraph)
+            {
+                body.Append("</w:p>");
+                inArabicParagraph = false;
+            }
 
             switch (block.Type)
             {
+                case CopyBlockType.SignLanguage:
+                    {
+                        double sizePt = block.FontSize > 0 ? block.FontSize : 18;
+                        int halfPoints = (int)Math.Round(sizePt * 2);
+
+                        body.Append(
+                            "<w:p><w:pPr><w:jc w:val=\"right\"/>" +
+                            "<w:spacing w:before=\"0\" w:after=\"80\"/></w:pPr>" +
+                            "<w:r><w:rPr>");
+                        AppendFontXml(body, block.FontFamily);
+                        body.Append($"<w:sz w:val=\"{halfPoints}\"/><w:szCs w:val=\"{halfPoints}\"/></w:rPr>");
+                        body.Append("<w:t xml:space=\"preserve\">");
+                        AppendEscapedXmlText(body, block.Text);
+                        body.Append("</w:t></w:r></w:p>");
+                        break;
+                    }
+
                 case CopyBlockType.Transliteration:
-                    FormatTransliterationRange(
-                        selection,
-                        blockStart,
-                        blockEnd);
-                    break;
+                    {
+                        body.Append(
+                            "<w:p><w:pPr><w:jc w:val=\"left\"/>" +
+                            "<w:spacing w:before=\"0\" w:after=\"80\"/></w:pPr>" +
+                            "<w:r><w:rPr><w:sz w:val=\"22\"/><w:szCs w:val=\"22\"/><w:i/><w:iCs/></w:rPr>" +
+                            "<w:t xml:space=\"preserve\">");
+                        AppendEscapedXmlText(body, block.Text);
+                        body.Append("</w:t></w:r></w:p>");
+                        break;
+                    }
 
                 case CopyBlockType.Translation:
-                    FormatTranslationBlock(
-                        selection,
-                        blockStart,
-                        blockEnd,
-                        item.MarkerLength,
-                        translationIndent);
-                    break;
+                    {
+                        bool hasMarker = !string.IsNullOrEmpty(block.Marker);
+                        int indentTwips = (int)Math.Round(translationIndent * 20);
 
-                case CopyBlockType.SignLanguage:
-                    FormatSignLanguageRange(
-                        selection,
-                        blockStart,
-                        blockEnd,
-                        block);
-                    break;
+                        body.Append("<w:p><w:pPr><w:jc w:val=\"both\"/>");
+                        if (hasMarker)
+                            body.Append($"<w:ind w:left=\"{indentTwips}\" w:hanging=\"{indentTwips}\"/>");
+                        body.Append("<w:spacing w:before=\"120\" w:after=\"40\"/></w:pPr>");
+
+                        if (hasMarker)
+                        {
+                            body.Append("<w:r><w:rPr>");
+                            AppendFontXml(body, TranslationFontName);
+                            body.Append("<w:sz w:val=\"22\"/><w:szCs w:val=\"22\"/><w:color w:val=\"000000\"/></w:rPr>" +
+                                        "<w:t xml:space=\"preserve\">");
+                            AppendEscapedXmlText(body, block.Marker + ".");
+                            body.Append("</w:t><w:tab/></w:r>");
+                        }
+
+                        body.Append("<w:r><w:rPr>");
+                        AppendFontXml(body, TranslationFontName);
+                        body.Append("<w:sz w:val=\"22\"/><w:szCs w:val=\"22\"/><w:color w:val=\"000000\"/></w:rPr>" +
+                                    "<w:t xml:space=\"preserve\">");
+                        AppendEscapedXmlText(body, block.Text);
+                        body.Append("</w:t></w:r></w:p>");
+                        break;
+                    }
 
                 case CopyBlockType.Footnote:
-                    FormatFootnoteBlock(
-                        selection,
-                        blockStart,
-                        blockEnd,
-                        item.TypedText,
-                        translationIndent);
-                    break;
+                    {
+                        string footnoteText = BuildFootnoteText(block.Text);
+                        string[] lines = footnoteText.Split('\r');
+
+                        int digits = 1;
+                        foreach (string line in lines)
+                        {
+                            int tab = line.IndexOf('\t');
+                            if (tab > digits)
+                                digits = tab;
+                        }
+
+                        double hangPt = digits * 5.2 + 5;
+                        int leftTwips = (int)Math.Round((translationIndent + hangPt) * 20);
+                        int hangTwips = (int)Math.Round(hangPt * 20);
+
+                        foreach (string line in lines)
+                        {
+                            if (string.IsNullOrWhiteSpace(line))
+                                continue;
+
+                            body.Append(
+                                "<w:p><w:pPr><w:jc w:val=\"both\"/>" +
+                                $"<w:ind w:left=\"{leftTwips}\" w:hanging=\"{hangTwips}\"/>" +
+                                "<w:spacing w:before=\"0\" w:after=\"40\"/></w:pPr>");
+
+                            int tab = line.IndexOf('\t');
+                            if (tab > 0)
+                            {
+                                body.Append("<w:r><w:rPr>");
+                                AppendFontXml(body, TranslationFontName);
+                                body.Append("<w:sz w:val=\"18\"/><w:szCs w:val=\"18\"/><w:color w:val=\"000000\"/></w:rPr>" +
+                                            "<w:t xml:space=\"preserve\">");
+                                AppendEscapedXmlText(body, line.Substring(0, tab));
+                                body.Append("</w:t><w:tab/></w:r>");
+
+                                body.Append("<w:r><w:rPr>");
+                                AppendFontXml(body, TranslationFontName);
+                                body.Append("<w:sz w:val=\"18\"/><w:szCs w:val=\"18\"/><w:color w:val=\"000000\"/></w:rPr>" +
+                                            "<w:t xml:space=\"preserve\">");
+                                AppendEscapedXmlText(body, line.Substring(tab + 1));
+                                body.Append("</w:t></w:r>");
+                            }
+                            else
+                            {
+                                body.Append("<w:r><w:rPr>");
+                                AppendFontXml(body, TranslationFontName);
+                                body.Append("<w:sz w:val=\"18\"/><w:szCs w:val=\"18\"/><w:color w:val=\"000000\"/></w:rPr>" +
+                                            "<w:t xml:space=\"preserve\">");
+                                AppendEscapedXmlText(body, line);
+                                body.Append("</w:t></w:r>");
+                            }
+
+                            body.Append("</w:p>");
+                        }
+                        break;
+                    }
 
                 case CopyBlockType.SurahInfo:
-                    FormatReferenceRange(
-                        selection,
-                        blockStart,
-                        blockEnd);
-                    break;
-
-                case CopyBlockType.Separator:
-                    break;
+                    {
+                        body.Append(
+                            "<w:p><w:pPr><w:jc w:val=\"center\"/>" +
+                            "<w:spacing w:before=\"120\" w:after=\"0\"/></w:pPr>" +
+                            "<w:r><w:rPr><w:sz w:val=\"20\"/><w:szCs w:val=\"20\"/></w:rPr>" +
+                            "<w:t xml:space=\"preserve\">");
+                        AppendEscapedXmlText(body, block.Text);
+                        body.Append("</w:t></w:r></w:p>");
+                        break;
+                    }
             }
-
-            progress?.Report(
-    5 + (int)Math.Round(
-        90.0 * (i + 1) / blockRanges.Count));
-
-            
-
-            i++;
         }
 
-        formatStopwatch.Stop();
+        if (inArabicParagraph)
+            body.Append("</w:p>");
 
-        Debug.WriteLine(
-            $"[WORD COPY] Waktu formatting: {formatStopwatch.ElapsedMilliseconds} ms");
+        if (!hasContent)
+            return string.Empty;
 
-        Debug.WriteLine(
-            $"[WORD COPY] {blockRanges.Count} blok diproses, " +
-            $"{arabicGroups} kelompok Arab diformat.");
+        var pkg = new StringBuilder(body.Length + 700);
+        pkg.Append(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
+            "<pkg:package xmlns:pkg=\"http://schemas.microsoft.com/office/2006/xmlPackage\">" +
+            "<pkg:part pkg:name=\"/_rels/.rels\" pkg:contentType=\"application/vnd.openxmlformats-package.relationships+xml\">" +
+            "<pkg:xmlData><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+            "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/>" +
+            "</Relationships></pkg:xmlData></pkg:part>" +
+            "<pkg:part pkg:name=\"/word/document.xml\" pkg:contentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\">" +
+            "<pkg:xmlData><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">" +
+            "<w:body>");
+        pkg.Append(body);
+        pkg.Append("</w:body></w:document></pkg:xmlData></pkg:part></pkg:package>");
+        return pkg.ToString();
+    }
 
-        progress?.Report(95);
+    private static void AppendFontXml(StringBuilder sb, string? fontFamily)
+    {
+        if (string.IsNullOrWhiteSpace(fontFamily))
+            return;
 
+        sb.Append("<w:rFonts w:ascii=\"");
+        AppendEscapedXmlText(sb, fontFamily);
+        sb.Append("\" w:hAnsi=\"");
+        AppendEscapedXmlText(sb, fontFamily);
+        sb.Append("\" w:cs=\"");
+        AppendEscapedXmlText(sb, fontFamily);
+        sb.Append("\"/>");
+    }
 
+    private static void AppendEscapedXmlText(StringBuilder sb, string text)
+    {
+        foreach (char c in text)
+        {
+            if (c < 0x20 && c != '\t' && c != '\n' && c != '\r')
+                continue;
+
+            switch (c)
+            {
+                case '&': sb.Append("&amp;"); break;
+                case '<': sb.Append("&lt;"); break;
+                case '>': sb.Append("&gt;"); break;
+                case '"': sb.Append("&quot;"); break;
+                default: sb.Append(c); break;
+            }
+        }
     }
 
 
