@@ -1546,6 +1546,12 @@ public sealed partial class CopyAyatDialog : UserControl
                 // menutupi error utama.
             }
         }
+        finally
+        {
+            // Semua jalur yang berhenti (sukses, batal, pesan validasi,
+            // error) harus meninggalkan dialog dalam keadaan bersih.
+            HideLoading();
+        }
     }
 
 
@@ -1615,6 +1621,19 @@ public sealed partial class CopyAyatDialog : UserControl
 
         // Beri kesempatan UI memperbarui tampilan.
         await Task.Yield();
+    }
+
+
+    /// <summary>
+    /// Menyembunyikan overlay "Mohon tunggu" dan mengembalikan tombol Kutip.
+    /// Dipakai saat proses copy berhenti di tengah jalan (pesan validasi)
+    /// atau saat handler selesai/error.
+    /// </summary>
+    private void HideLoading()
+    {
+        LoadingOverlay.Visibility = Visibility.Collapsed;
+
+        CopyButton.IsEnabled = true;
     }
 
 
@@ -1695,6 +1714,12 @@ public sealed partial class CopyAyatDialog : UserControl
         _pendingMessage = message;
 
         IsCopyConfirmed = false;
+
+        // Overlay "Mohon tunggu" milik proses copy yang baru dihentikan
+        // (mis. batas 4 ayat PowerPoint) harus hilang. MainWindow membuka
+        // lagi instance CopyAyatDialog yang SAMA, dan Loaded tidak jalan
+        // dua kali, sehingga tanpa ini overlay tertinggal di dialog baru.
+        HideLoading();
 
         CloseDialog();
 

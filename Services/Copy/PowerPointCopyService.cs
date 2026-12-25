@@ -447,10 +447,13 @@ public sealed class PowerPointCopyService
     // bobotnya dibagi ulang ke kotak lain.
     // Kalau satu kotak terasa terlalu sempit, naikkan bobotnya.
     // ============================================================
-    private const double BoxWeightAyat = 0.22;
-    private const double BoxWeightIsyarat = 0.34;
+    // Kotak Ayat dinaikkan dari 0,22 ke 0,30: teks Arab 32 pt (18 x 1,8)
+    // dengan harakat + lingkaran nomor ayat butuh ruang lebih tinggi,
+    // sehingga baris tidak terpotong paksa menjadi dua baris yang dempet.
+    private const double BoxWeightAyat = 0.30;
+    private const double BoxWeightIsyarat = 0.28;
     private const double BoxWeightTransliterasi = 0.12;
-    private const double BoxWeightTerjemahan = 0.32;
+    private const double BoxWeightTerjemahan = 0.30;
 
     /// <summary>Jarak antar kotak (point).</summary>
     private const float BoxGap = 8f;
@@ -473,6 +476,19 @@ public sealed class PowerPointCopyService
     // BARU: jarak di atas paragraf isyarat (point), supaya tidak menempel
     // ke baris Arab di atasnya.
     private const double SignLanguageSpaceBefore = 14;
+
+    // BARU: jarak antar baris Ayat Arab (kelipatan tinggi baris).
+    // Satu paragraf Arab bisa terpotong menjadi beberapa baris di dalam
+    // kotak. Font tulisan tangan (Lpmq_Hafs_XX) menaruh harakat dan
+    // lingkaran nomor ayat jauh di atas/bawah glyph, jadi jarak baris
+    // 1,0 membuat baris saling menempel/bertumpuk.
+    // Cara menyetel: masih dempet -> naikkan (1,4 ...);
+    //                terlalu renggang -> turunkan (1,1 ...).
+    private const double ArabicLineSpacing = 1.45;
+
+    // Jarak di atas paragraf Arab (point), supaya baris pertama tidak
+    // menempel ke tepi atas kotak.
+    private const double ArabicSpaceBefore = 4;
 
     // ============================================================
     // WINDOWS COM API
@@ -976,7 +992,10 @@ public sealed class PowerPointCopyService
         double translationIndent =
             GetTranslationIndent(result) * SlideFontScale;
 
-        dynamic textFrame2 = null;
+        // TextFrame2 dipakai untuk indentasi gantung per paragraf. Null jika
+        // shape tidak mendukung TextFrame2 (mis. placeholder aneh) -- semua
+        // pemakaiannya sudah dibungkus try/catch.
+        dynamic? textFrame2 = null;
 
         try { textFrame2 = textFrame.Parent.TextFrame2; }
         catch { /* abaikan: indentasi gantung dilewati */ }
@@ -1268,6 +1287,17 @@ public sealed class PowerPointCopyService
             range.ParagraphFormat.LineRuleAfter = MsoFalse; // satuan point
             range.ParagraphFormat.SpaceAfter = 6;
             range.ParagraphFormat.SpaceBefore = 0;
+
+            // Jarak BARIS (bukan jarak antar paragraf). Blok Arab dipisah
+            // ke beberapa baris di dalam kotak, jadi dipakai kelipatan
+            // baris; blok lain diset 1,0 supaya tidak mewarisi jarak blok
+            // sebelumnya. Nilai detail untuk Arab/Isyarat diatur ulang
+            // di ApplyTranslationLayout.
+            range.ParagraphFormat.LineRuleWithin = MsoTrue; // satuan "baris"
+            range.ParagraphFormat.SpaceWithin =
+                block.Type == CopyBlockType.Arabic
+                    ? ArabicLineSpacing
+                    : 1.0;
         }
         catch
         {
@@ -1384,7 +1414,7 @@ public sealed class PowerPointCopyService
     // blok lain (PowerPoint meneruskan format teks sebelumnya ke teks
     // yang disisipkan sesudahnya).
     private static void ApplyTranslationLayout(
-        dynamic textFrame2,
+        dynamic? textFrame2,
         dynamic range,
         CopyBlock block,
         double translationIndent)
@@ -1412,8 +1442,11 @@ public sealed class PowerPointCopyService
         // Isyarat berupa gambar tangan yang TINGGI (ada panah di atas dan
         // bawah). Dengan jarak baris tunggal dan pengecilan otomatis, baris
         // isyarat saling menimpa dan menabrak ayat di atasnya, jadi:
-        //   - jarak baris isyarat diperlebar (1,35 kali tinggi baris),
+        //   - jarak baris isyarat diperlebar (1,8 kali tinggi baris),
         //   - diberi jarak atas supaya tidak menempel ke Arab.
+        // Ayat Arab juga memakai jarak baris lebih dari 1,0 karena satu
+        // paragraf bisa terpotong menjadi beberapa baris dan glyph
+        // tulisan tangan tinggi (harakat + nomor ayat).
         // Blok lain DIKEMBALIKAN ke jarak baris tunggal (1,0): paragraf yang
         // disisipkan sesudahnya mewarisi format paragraf sebelumnya.
         try
@@ -1427,6 +1460,14 @@ public sealed class PowerPointCopyService
 
                 range.ParagraphFormat.LineRuleBefore = MsoFalse;  // satuan point
                 range.ParagraphFormat.SpaceBefore = SignLanguageSpaceBefore;
+            }
+            else if (block.Type == CopyBlockType.Arabic)
+            {
+                // Angka diatur di konstanta ArabicLineSpacing.
+                range.ParagraphFormat.SpaceWithin = ArabicLineSpacing;
+
+                range.ParagraphFormat.LineRuleBefore = MsoFalse;  // satuan point
+                range.ParagraphFormat.SpaceBefore = ArabicSpaceBefore;
             }
             else
             {
@@ -1499,6 +1540,9 @@ public sealed class PowerPointCopyService
 
         // Diset untuk SEMUA blok (nol untuk blok lain) agar indentasi
         // tidak diwarisi dari paragraf sebelumnya.
+        if (textFrame2 is null)
+            return;   // shape tanpa TextFrame2: tanpa indentasi gantung.
+
         try
         {
             dynamic para =

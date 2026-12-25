@@ -122,20 +122,6 @@ public sealed class QuranCopyService
         // Pantau penyelesaian setiap query database.
         int completedQueries = 0;
 
-        void ReportQueryProgress()
-        {
-            completedQueries++;
-
-            int percentage = 10 + (completedQueries * 40 / 4);
-
-            progress?.Report(percentage);
-
-            Debug.WriteLine(
-                $"[COPY PROGRESS] Query selesai: " +
-                $"{completedQueries}/4 ({percentage}%)");
-        }
-
-
         // Daftar task database yang benar-benar digunakan.
         List<Task> queryTasks = new()
 {
